@@ -12,9 +12,20 @@ import com.reandroid.archive.FileInputSource
 import com.reandroid.archive.writer.ZipAligner
 import java8.nio.file.Files
 import java8.nio.file.Path
+import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
 import me.zhanghai.android.files.file.AxmlDecoder
 import me.zhanghai.android.files.filelist.XmlCompiler
+import me.zhanghai.android.files.provider.common.PosixFileAttributes
+import me.zhanghai.android.files.provider.common.deleteIfExists
+import me.zhanghai.android.files.provider.common.moveTo
+import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.common.newOutputStream
+import me.zhanghai.android.files.provider.common.readAttributes
+import me.zhanghai.android.files.provider.common.setGroup
+import me.zhanghai.android.files.provider.common.setMode
+import me.zhanghai.android.files.provider.common.setOwner
+import me.zhanghai.android.files.provider.common.setSeLinuxContext
 import me.zhanghai.android.files.provider.linux.LinuxPath
 import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.provider.linux.isLinuxPath
@@ -70,21 +81,85 @@ object ArchiveWriteBack {
     fun isSupported(path: Path): Boolean =
         try {
             path is ArchivePath && path.archiveFile.isLinuxPath &&
-                path.archiveFile.toFile().let { it.isFile && it.extension.lowercase() in ZIP_EXTENSIONS } &&
+                path.archiveFile.toFile().let {
+                    // One in a folder only root or Shizuku can read does not exist for File, and it
+                    // was not taken as an archive files can be added to (TG #1370).
+                    (it.isFile || !it.exists()) && it.extension.lowercase() in ZIP_EXTENSIONS
+                } &&
                 // The .zip of a .z01, .z02, … set is only its last piece.
                 !ArchiveReader.isSplit(path.archiveFile)
         } catch (_: Throwable) {
             false
         }
 
+    /** Whether the app itself can change [archive]; if not, root or Shizuku do it. */
+    private fun isEditedInPlace(archive: File): Boolean =
+        archive.canRead() &&
+            (archive.canWrite() || archive.parentFile?.canWrite() == true || SdCardAccess.isWritable(archive))
+
+    /**
+     * Runs [change] on the archive [path]: on the file itself, or, where only root or Shizuku can
+     * write, on a copy of it that then takes its place.
+     */
+    private fun <T> change(context: Context, path: Path, change: (File) -> T): T {
+        val archive = path.toFile()
+        if (isEditedInPlace(archive)) return change(archive)
+        return withCopy(context, path) { copy -> change(copy).also { putBack(copy, path) } }
+    }
+
+    /** Runs [read] on the archive [path], or on a copy where only root or Shizuku can read. */
+    private fun <T> read(context: Context, path: Path, read: (File) -> T): T {
+        val archive = path.toFile()
+        return if (archive.canRead()) read(archive) else withCopy(context, path, read)
+    }
+
+    private fun <T> withCopy(context: Context, path: Path, block: (File) -> T): T {
+        val folder = File(context.cacheDir, "archive_edit_${System.nanoTime()}")
+        if (!folder.mkdirs()) throw IOException("cannot create $folder")
+        try {
+            // The same name: what is done depends on the extension.
+            val copy = File(folder, path.fileName.toString())
+            path.newInputStream().use { input -> copy.outputStream().use { input.copyTo(it) } }
+            return block(copy)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    /**
+     * Puts [file] in the place of [target] through root or Shizuku. It is written beside it first,
+     * so that a full storage does not leave the archive cut, and it keeps the owner, the
+     * permissions and the SELinux context: an app would not open its own file otherwise.
+     */
+    private fun putBack(file: File, target: Path) {
+        val attributes = target.readAttributes(PosixFileAttributes::class.java)
+        val temp = target.resolveSibling(".${target.fileName}.om-tmp")
+        try {
+            temp.newOutputStream().use { output -> file.inputStream().use { it.copyTo(output) } }
+            // The shell cannot give files away, and shared storage has owners of its own.
+            runCatching { attributes.owner()?.let { temp.setOwner(it) } }
+            runCatching { attributes.group()?.let { temp.setGroup(it) } }
+            runCatching { attributes.mode()?.let { temp.setMode(it) } }
+            runCatching { attributes.seLinuxContext()?.let { temp.setSeLinuxContext(it) } }
+            temp.moveTo(target, StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: IOException) {
+            runCatching { temp.deleteIfExists() }
+            throw e
+        }
+    }
+
     private fun entryName(path: Path): String =
         (0 until path.nameCount).joinToString("/") { path.getName(it).toString() }
 
     @Throws(IOException::class)
     fun write(context: Context, path: Path, bytes: ByteArray): Result {
-        if (!isSupported(path)) throw IOException("not inside a ZIP, APK, JAR or AAR")
-        val archive = path.archiveFile.toFile()
-        val name = entryName(path)
+        val archive = archiveOf(path)
+        val result = change(context, archive) { writeIn(context, it, entryName(path), bytes) }
+        runCatching { path.archiveRefresh() }
+        return result.copy(archive = archive.toFile())
+    }
+
+    private fun writeIn(context: Context, archive: File, name: String, bytes: ByteArray): Result {
         val isApk = archive.extension.equals("apk", true)
         var compiled = false
         var signatureRemoved = false
@@ -142,7 +217,6 @@ object ArchiveWriteBack {
         }
         // Same folder: an atomic rename; otherwise copy over the archive.
         SdCardAccess.replace(temp, archive)
-        runCatching { path.archiveRefresh() }
         return Result(archive, name, isApk, compiled, signatureRemoved)
     }
 
@@ -180,11 +254,12 @@ object ArchiveWriteBack {
         if (name.isEmpty() || name == "." || name == ".." || name.contains('/')) {
             throw IOException("invalid name: $name")
         }
-        val archive = targetDir.archiveFile.toFile()
         val entry = newEntryName(targetDir, name, directory)
-        ZipEntryAppender.add(archive, entry, if (directory) ByteArray(0) else data, context.cacheDir)
+        change(context, targetDir.archiveFile) {
+            ZipEntryAppender.add(it, entry, if (directory) ByteArray(0) else data, context.cacheDir)
+        }
         runCatching { targetDir.archiveRefresh() }
-        return AddResult(archive, listOf(entry), archive.extension.equals("apk", true))
+        return result(targetDir.archiveFile, listOf(entry))
     }
 
     /**
@@ -228,24 +303,21 @@ object ArchiveWriteBack {
      */
     @Throws(IOException::class)
     fun addFiles(context: Context, targetDir: Path, sources: List<Path>): AddResult {
-        if (!isSupported(targetDir)) throw IOException("not inside a ZIP, APK, JAR or AAR")
-        val archive = targetDir.archiveFile.toFile()
+        val target = archiveOf(targetDir)
         if (sources.isNotEmpty() && sources.all { isSupported(it) }) {
-            val sourceArchive = sources.first().archiveFile.toFile()
-            if (sources.all { it.archiveFile.toFile() == sourceArchive } &&
-                sourceArchive.canonicalFile != archive.canonicalFile) {
-                val res = transferBetweenZipFiles(
-                    sourceArchive = sourceArchive,
-                    sourceEntries = sources.map { entryNameOf(it) },
-                    targetArchive = archive,
-                    targetDirEntry = entryNameOf(targetDir),
-                    move = false,
-                    tempDir = context.cacheDir
-                )
-                runCatching { targetDir.archiveRefresh() }
-                return AddResult(archive, res.targetNames, res.targetIsApk)
+            val source = sources.first().archiveFile
+            if (sources.all { it.archiveFile == source } &&
+                source.toFile().canonicalFile != target.toFile().canonicalFile) {
+                val names = transferBetweenArchives(context, sources, targetDir, false).targetNames
+                return result(target, names)
             }
         }
+        val names = change(context, target) { addFilesIn(context, it, targetDir, sources) }
+        runCatching { targetDir.archiveRefresh() }
+        return result(target, names)
+    }
+
+    private fun addFilesIn(context: Context, archive: File, targetDir: Path, sources: List<Path>): List<String> {
         val isApk = archive.extension.equals("apk", true)
         val entries = entryNamesFor(targetDir, sources)
         val fileEntries = entries.filterNot { it.second.endsWith("/") }
@@ -304,8 +376,7 @@ object ArchiveWriteBack {
             } catch (_: java8.nio.file.FileAlreadyExistsException) {
             }
         }
-        runCatching { targetDir.archiveRefresh() }
-        return AddResult(archive, entries.map { it.second }, isApk)
+        return entries.map { it.second }
     }
 
     /**
@@ -424,16 +495,29 @@ object ArchiveWriteBack {
         targetDir: Path,
         move: Boolean
     ): TransferResult {
-        if (!isSupported(targetDir)) throw IOException("not inside a ZIP, APK, JAR or AAR")
-        val sourceArchive = sameArchive(sources)
-        val result = transferBetweenZipFiles(
-            sourceArchive = sourceArchive,
-            sourceEntries = sources.map { entryNameOf(it) },
-            targetArchive = targetDir.archiveFile.toFile(),
-            targetDirEntry = entryNameOf(targetDir),
-            move = move,
-            tempDir = context.cacheDir
-        )
+        val target = archiveOf(targetDir)
+        val source = sameArchive(sources)
+        fun transfer(sourceArchive: File) = change(context, target) { targetArchive ->
+            transferBetweenZipFiles(
+                sourceArchive = sourceArchive,
+                sourceEntries = sources.map { entryNameOf(it) },
+                targetArchive = targetArchive,
+                targetDirEntry = entryNameOf(targetDir),
+                move = move && isEditedInPlace(source.toFile()),
+                tempDir = context.cacheDir
+            )
+        }
+        var result = read(context, source) { transfer(it) }.copy(targetArchive = target.toFile())
+        if (move) {
+            if (!isEditedInPlace(source.toFile())) {
+                // Taken out of the source only once the target is in its place.
+                val removed = change(context, source) { archive ->
+                    deleteIn(archive, sources.map { entryNameOf(it) }, context.cacheDir)
+                }
+                result = result.copy(removedFromSource = removed)
+            }
+            result = result.copy(sourceArchive = source.toFile())
+        }
         runCatching { targetDir.archiveRefresh() }
         if (move && sources.isNotEmpty()) {
             runCatching { sources.first().archiveRefresh() }
@@ -442,9 +526,9 @@ object ArchiveWriteBack {
     }
 
     /** The archive file of [path] when it is inside a ZIP, APK, JAR or AAR this class edits. */
-    private fun archiveOf(path: Path): File {
+    private fun archiveOf(path: Path): Path {
         if (!isSupported(path)) throw IOException("not inside a ZIP, APK, JAR or AAR")
-        return path.archiveFile.toFile()
+        return path.archiveFile
     }
 
     /** The entry name of [path] (no trailing '/'). */
@@ -515,20 +599,24 @@ object ArchiveWriteBack {
         SdCardAccess.replace(temp, archive)
     }
 
-    private fun sameArchive(paths: List<Path>): File {
+    private fun sameArchive(paths: List<Path>): Path {
         val archive = archiveOf(paths.firstOrNull() ?: throw IOException("nothing to change"))
         if (paths.any { archiveOf(it) != archive }) throw IOException("entries of different archives")
         return archive
     }
 
-    private fun result(archive: File, names: List<String>) =
-        AddResult(archive, names, archive.extension.equals("apk", true))
+    private fun result(archive: Path, names: List<String>): AddResult {
+        val file = archive.toFile()
+        return AddResult(file, names, file.extension.equals("apk", true))
+    }
 
     /** Deletes files and folders inside a ZIP-family archive (all in the same archive). */
     @Throws(IOException::class)
     fun deleteEntries(context: Context, paths: List<Path>): AddResult {
         val archive = sameArchive(paths)
-        val removed = deleteIn(archive, paths.map { entryNameOf(it) }, context.cacheDir)
+        val removed = change(context, archive) { file ->
+            deleteIn(file, paths.map { entryNameOf(it) }, context.cacheDir)
+        }
         runCatching { paths.first().archiveRefresh() }
         return result(archive, removed)
     }
@@ -537,7 +625,9 @@ object ArchiveWriteBack {
     @Throws(IOException::class)
     fun renameEntry(context: Context, path: Path, newName: String): AddResult {
         val archive = archiveOf(path)
-        val moved = renameIn(archive, entryNameOf(path), newName, context.cacheDir)
+        val moved = change(context, archive) {
+            renameIn(it, entryNameOf(path), newName, context.cacheDir)
+        }
         runCatching { path.archiveRefresh() }
         return result(archive, moved)
     }
@@ -546,7 +636,9 @@ object ArchiveWriteBack {
     @Throws(IOException::class)
     fun moveEntries(context: Context, sources: List<Path>, targetDir: Path): AddResult {
         val archive = sameArchive(sources + targetDir)
-        val moved = moveIn(archive, sources.map { entryNameOf(it) }, entryNameOf(targetDir), context.cacheDir)
+        val moved = change(context, archive) { file ->
+            moveIn(file, sources.map { entryNameOf(it) }, entryNameOf(targetDir), context.cacheDir)
+        }
         runCatching { targetDir.archiveRefresh() }
         return result(archive, moved)
     }
@@ -558,7 +650,9 @@ object ArchiveWriteBack {
     @Throws(IOException::class)
     fun copyEntries(context: Context, sources: List<Path>, targetDir: Path): AddResult {
         val archive = sameArchive(sources + targetDir)
-        val copied = copyIn(archive, sources.map { entryNameOf(it) }, entryNameOf(targetDir), context.cacheDir)
+        val copied = change(context, archive) { file ->
+            copyIn(file, sources.map { entryNameOf(it) }, entryNameOf(targetDir), context.cacheDir)
+        }
         runCatching { targetDir.archiveRefresh() }
         return result(archive, copied)
     }
@@ -572,16 +666,18 @@ object ArchiveWriteBack {
         if (entries.isEmpty()) throw IOException("nothing to change")
         val paths = entries.map { it.first }
         val archive = sameArchive(paths)
-        val isApk = archive.extension.equals("apk", true)
+        val isApk = archive.toFile().extension.equals("apk", true)
         val writtenNames = mutableListOf<String>()
-        rewrite(archive, context.cacheDir) { map ->
-            for ((path, localFile) in entries) {
-                val name = entryNameOf(path)
-                val old = map.getInputSource(name)
-                val source = FileInputSource(localFile, name)
-                source.method = old?.method ?: methodFor(name, isApk)
-                map.add(source)
-                writtenNames += name
+        change(context, archive) { file ->
+            rewrite(file, context.cacheDir) { map ->
+                for ((path, localFile) in entries) {
+                    val name = entryNameOf(path)
+                    val old = map.getInputSource(name)
+                    val source = FileInputSource(localFile, name)
+                    source.method = old?.method ?: methodFor(name, isApk)
+                    map.add(source)
+                    writtenNames += name
+                }
             }
         }
         runCatching { entries.first().first.archiveRefresh() }

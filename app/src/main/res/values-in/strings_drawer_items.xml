@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<!-- Hiding entries of the side bar (issue #57). -->
+<resources>
+    <string name="om_drawer_items_title">Item bilah sisi</string>
+    <string name="om_drawer_items_summary">Pilih yang ditampilkan di menu samping. Bisa juga dibuka dengan menahan judul bagian di menu.</string>
+    <string name="om_drawer_items_show_all">Tampilkan semua</string>
+</resources>

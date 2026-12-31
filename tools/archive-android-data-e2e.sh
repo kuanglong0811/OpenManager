@@ -133,6 +133,31 @@ else
     log "SKIP  extracting beside the archive: the shell cannot write there on this Android"
 fi
 
+# A file of the shared storage copied into the archive, which only Shizuku can write (TG #1370).
+if adb shell "touch $D/files/om53_try && rm $D/files/om53_try" >/dev/null 2>&1; then
+    adb shell "echo added by the app > $X/om53_added.txt"
+    before=$(adb shell "stat -c '%a %U %G' $D/files/om53.zip" | tr -d '\r')
+    view "$U"; wait_for om53_top.txt || fail "the archive opens to add a file: $(echo "$T" | cut -c1-300)"
+    adb shell am start -n $MAIN --es SHOW_DEMO_DIALOG archive_add_here --es DEMO_FILE "$X/om53_added.txt" >/dev/null 2>&1
+    if wait_for om53_added.txt 20; then pass "the added file is in the list"; else fail "the added file is in the list: $(echo "$T" | cut -c1-400)"; fi
+    shot added
+    adb pull "$D/files/om53.zip" "$W/added.zip" >/dev/null 2>&1
+    if python3 -I - "$W/added.zip" "$W/om53.zip" <<'P'
+import sys, zipfile
+new, old = (zipfile.ZipFile(p) for p in sys.argv[1:3])
+assert new.testzip() is None
+assert set(new.namelist()) == set(old.namelist()) | {"om53_added.txt"}, new.namelist()
+assert all(new.read(n) == old.read(n) for n in old.namelist())
+assert new.read("om53_added.txt") == b"added by the app\n"
+P
+    then pass "the file is in the archive and the rest is the same"; else fail "the archive after adding a file"; fi
+    after=$(adb shell "stat -c '%a %U %G' $D/files/om53.zip" | tr -d '\r')
+    log "archive before: $before, after: $after"
+    adb shell "ls -a $D/files" | grep -q om-tmp && fail "a temporary file was left beside the archive"
+else
+    log "SKIP  adding to the archive: the shell cannot write there on this Android"
+fi
+
 # Deleted for real while it is open: the app leaves it for the folder it was in.
 view "$U"; wait_for om53_top.txt || fail "the archive opens again: $(echo "$T" | cut -c1-300)"
 adb shell "rm -f $D/files/om53.zip" >/dev/null 2>&1

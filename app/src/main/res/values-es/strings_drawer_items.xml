@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<!-- Hiding entries of the side bar (issue #57). -->
+<resources>
+    <string name="om_drawer_items_title">Elementos de la barra lateral</string>
+    <string name="om_drawer_items_summary">Elige qué muestra el menú lateral. También se abre manteniendo pulsado «Local» o «Herramientas» en el menú.</string>
+    <string name="om_drawer_items_show_all">Mostrar todo</string>
+</resources>

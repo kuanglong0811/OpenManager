@@ -96,6 +96,11 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
             return true
         }
         val file = toFile()
+        // Before asking the system about the file: in the storage the answer comes from the media
+        // provider, and in a folder with 3000 photos that was most of the time to open it (#56).
+        if (pathStr.startsWith("/storage/") && file.isAccessibleInStorageVolumes(isAttributeAccess)) {
+            return false
+        }
         if (isAttributeAccess) {
             if (file.canRead() || (file.isDirectory && file.canExecute())) {
                 return false
@@ -105,17 +110,18 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
                 return false
             }
         }
-        return StorageVolumeListLiveData.valueCompat.none {
+        return !file.isAccessibleInStorageVolumes(isAttributeAccess)
+    }
+
+    private fun File.isAccessibleInStorageVolumes(isAttributeAccess: Boolean): Boolean =
+        StorageVolumeListLiveData.valueCompat.any {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !it.isPrimaryCompat) {
-                return@none false
+                return@any false
             }
             val storageVolumeDirectory = it.pathFileCompat
-            if (!file.startsWith(storageVolumeDirectory)) {
-                return@none false
-            }
-            return@none file.isAccessibleInStorageVolume(storageVolumeDirectory, isAttributeAccess)
+            startsWith(storageVolumeDirectory) &&
+                isAccessibleInStorageVolume(storageVolumeDirectory, isAttributeAccess)
         }
-    }
 
     private fun File.isAccessibleInStorageVolume(
         storageVolumeDirectory: File,

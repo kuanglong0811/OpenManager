@@ -176,23 +176,31 @@ fi
 
 echo "=== The list of levels opens at the first tap ==="
 tap_id nameEdit; wait_keyboard yes; check_above create_archive_again
-pos=$(ui center levelEdit); [ -n "$pos" ] && adb shell input tap $pos; sleep 4
-# The keyboard was closed and the dialog moved: only now the positions are the good ones.
-adb shell dumpsys window > "$OUT/windows_list.txt" 2>/dev/null; popup=$(windows popup); dump; field=$(ui bounds levelEdit); shot level_list
+dump; before=$(ui bounds levelEdit)
+pos=$(ui center levelEdit); [ -n "$pos" ] && adb shell input tap $pos; sleep 1
+# The list opens at once, above the keyboard: nothing moves (TG #1335).
+adb shell dumpsys window > "$OUT/windows_list.txt" 2>/dev/null; popup=$(windows popup); field=$before; shot level_list
 log "field at ${field:-?}, list at ${popup:-?}"
+keyboard_shown && pass "the list leaves the keyboard open" || fail "the list closed the keyboard"
 if [ -n "$popup" ] && [ -n "$field" ]; then
     read -r _ ptop _ pbottom <<< "$popup"; read -r fx1 ftop fx2 fbottom <<< "$field"
-    if [ "$(abs $((ptop - fbottom)))" -le "$(dp 40)" ] || [ "$(abs $((pbottom - ftop)))" -le "$(dp 40)" ]; then
-        pass "the first tap opens the list next to its field"
+    # Six levels do not fit below the field: it may cover it, but not go away from it.
+    if [ "$ptop" -le $((fbottom + $(dp 40))) ] && [ "$pbottom" -ge $((ftop - $(dp 40))) ]; then
+        pass "the first tap opens the list at its field"
     else
-        fail "the list ($popup) is not next to its field ($field)"
+        fail "the list ($popup) is away from its field ($field)"
     fi
+    ime=$(windows ime)
+    [ -n "$ime" ] && [ "$pbottom" -le $((ime + $(dp 8))) ] && pass "the list ends above the keyboard" || fail "the list ends at $pbottom and the keyboard begins at ${ime:-?}"
+    [ $((pbottom - ptop)) -ge "$(dp 264)" ] && pass "the six levels are in sight" || fail "the list is $((pbottom - ptop)) px high: some levels are out of sight"
     # Fastest: the second one.
-    adb shell input tap $(((fx1 + fx2) / 2)) $((ptop + $(dp 97))); sleep 1
+    adb shell input tap $(((fx1 + fx2) / 2)) $((ptop + $(dp 74))); sleep 1
 else
     fail "the first tap did not open the list"
 fi
 dump; level=$(ui attr levelEdit text); [ "$level" = Fastest ] && pass "Fastest is chosen" || fail "the level is '$level', not Fastest"
+field=$(ui bounds levelEdit); shot level_chosen
+[ "$field" = "$before" ] && pass "the dialog stays where it was" || fail "the field moved from $before to $field"
 
 echo "=== The .om archive ==="
 pos=$(ui center button1); [ -n "$pos" ] && adb shell input tap $pos

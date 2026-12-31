@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<!-- Hiding entries of the side bar (issue #57). -->
+<resources>
+    <string name="om_drawer_items_title">Side bar items</string>
+    <string name="om_drawer_items_summary">Choose what the side menu shows. Holding “Local” or “Tools” in the menu opens this too.</string>
+    <string name="om_drawer_items_show_all">Show all</string>
+    <string name="om_nav_android_data_title" translatable="false">Android/data</string>
+</resources>

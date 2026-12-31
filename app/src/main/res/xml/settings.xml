@@ -688,6 +688,12 @@
         app:layout="@layout/preference_category_mp"
         app:iconSpaceReserved="false">
 
+        <Preference
+            android:key="@string/pref_key_drawer_items"
+            android:title="@string/om_drawer_items_title"
+            android:summary="@string/om_drawer_items_summary"
+            app:iconSpaceReserved="true" />
+
         <SwitchPreferenceCompat
             android:key="@string/pref_key_show_bookmarks_sidebar"
             android:title="@string/settings_show_bookmarks_sidebar_title"

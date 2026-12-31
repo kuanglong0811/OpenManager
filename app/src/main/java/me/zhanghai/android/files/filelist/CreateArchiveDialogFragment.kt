@@ -10,14 +10,17 @@ import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.annotation.StringRes
+import androidx.appcompat.widget.ListPopupWindow
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputLayout
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.filejob.NativeExtractor
@@ -31,7 +34,6 @@ import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.dpToDimensionPixelSize
-import me.zhanghai.android.files.util.hideSoftInput
 import me.zhanghai.android.files.util.hideTextInputLayoutErrorOnTextChange
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setTextWithSelection
@@ -78,6 +80,8 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         // The line these keep for a message is room for the formats: an error brings it back.
         binding.nameLayout.isHelperTextEnabled = false
         binding.nameLayout.isErrorEnabled = false
+        // It did nothing, and the extension that the archive will get needs the room.
+        binding.nameLayout.startIconDrawable = null
 
         val units = resources.getStringArray(R.array.om_archive_split_units)
         val volumes = buildList {
@@ -89,9 +93,9 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
             add(getString(R.string.om_archive_split_custom))
         }.toTypedArray()
         views.levelEdit.setUpList(
-            resources.getStringArray(R.array.file_create_archive_level_entries), selectedLevel
+            views.levelLayout, resources.getStringArray(R.array.file_create_archive_level_entries), selectedLevel
         ) { selectedLevel = it }
-        views.volumeEdit.setUpList(volumes, selectedVolume) {
+        views.volumeEdit.setUpList(views.volumeLayout, volumes, selectedVolume) {
             selectedVolume = it
             updateViews()
             if (it == VOLUME_CUSTOM) {
@@ -99,7 +103,7 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
                 views.volumeSizeEdit.post { if (isAdded) views.volumeSizeEdit.showSoftInput() }
             }
         }
-        views.volumeUnitEdit.setUpList(units, selectedUnit) {
+        views.volumeUnitEdit.setUpList(views.volumeUnitLayout, units, selectedUnit) {
             selectedUnit = it
             views.volumeSizeLayout.error = null
         }
@@ -115,68 +119,58 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         return dialog
     }
 
-    /** Shows [items] when tapped, with [selected] chosen. */
+    /**
+     * Shows [items] when tapped, with [selected] chosen. The list is a window of its own above the
+     * keyboard: the one of the field needed the keyboard closed first, so it took a moment to open
+     * and the dialog fell to the middle of the screen (TG #1335).
+     */
     private fun MaterialAutoCompleteTextView.setUpList(
+        layout: TextInputLayout,
         items: Array<String>,
         selected: Int,
         onSelected: (Int) -> Unit
     ) {
-        setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, items))
-        // onSaveInstanceState() has it; the text put back by the view would filter the list.
+        // onSaveInstanceState() has it.
         isSaveEnabled = false
+        isFocusable = false
         setText(items[selected], false)
-        // The fields are side by side: some levels are longer than half of the dialog.
-        dropDownWidth = dpToDimensionPixelSize(LIST_WIDTH_DP)
-        setOnItemClickListener { _, _, position, _ -> onSelected(position) }
-        setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                if (isPopupShowing) {
-                    dismissDropDown()
-                } else {
-                    showDropDownWithoutKeyboard()
-                }
-            }
+        var checked = selected
+        val popup = ListPopupWindow(requireContext()).apply {
+            setAdapter(ArrayAdapter(requireContext(), R.layout.create_archive_list_item, items))
+            anchorView = layout
+            isModal = true
+            inputMethodMode = ListPopupWindow.INPUT_METHOD_NOT_NEEDED
+            // The fields are side by side: some levels are longer than half of the dialog.
+            width = dpToDimensionPixelSize(LIST_WIDTH_DP)
+        }
+        popup.setOnItemClickListener { _, _, position, _ ->
+            popup.dismiss()
+            checked = position
+            setText(items[position], false)
+            onSelected(position)
+        }
+        val show = View.OnClickListener {
+            if (popup.isShowing) return@OnClickListener
+            popup.show()
+            popup.setSelection(checked)
+        }
+        setOnClickListener(show)
+        layout.setEndIconOnClickListener(show)
+        setOnTouchListener { view, event ->
+            // Before the field, which would open its own list.
+            if (event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
             true
         }
+        lists += popup
     }
 
-    private var showListRunnable: Runnable? = null
+    private val lists = mutableListOf<ListPopupWindow>()
 
-    /**
-     * The keyboard leaves the list room for a few items, so it is closed first. The dialog moves to
-     * the middle of the screen then, and that would dismiss the list or leave it where the field
-     * was: it is opened once the field stays in its place.
-     */
-    private fun MaterialAutoCompleteTextView.showDropDownWithoutKeyboard() {
-        showListRunnable?.let { removeCallbacks(it) }
-        val wasAboveKeyboard = keyboardPosition.isAboveKeyboard
-        hideSoftInput()
-        if (!wasAboveKeyboard) {
-            showDropDown()
-            return
-        }
-        val location = IntArray(2)
-        var lastY = -1
-        var stillCount = 0
-        var count = 0
-        val runnable = object : Runnable {
-            override fun run() {
-                if (!isAdded || isPopupShowing) return
-                getLocationOnScreen(location)
-                val isStill = !keyboardPosition.isAboveKeyboard && location[1] == lastY
-                stillCount = if (isStill) stillCount + 1 else 0
-                lastY = location[1]
-                ++count
-                // A keyboard that does not close is no reason to have no list.
-                if (stillCount >= LIST_STILL_COUNT || count >= LIST_MAX_COUNT) {
-                    showDropDown()
-                } else {
-                    postDelayed(this, LIST_CHECK_MILLIS)
-                }
-            }
-        }
-        showListRunnable = runnable
-        postDelayed(runnable, LIST_CHECK_MILLIS)
+    override fun onDestroyView() {
+        super.onDestroyView()
+
+        lists.forEach { it.dismiss() }
+        lists.clear()
     }
 
     /**
@@ -262,10 +256,18 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
 
     private fun updateViews() {
         val format = format
-        views.passwordLayout.isVisible = format?.isPasswordSupported == true
-        views.levelLayout.isVisible = format?.hasLevel == true
+        // What a format does not have is turned off in its place: hiding it made the dialog jump
+        // each time another format was chosen (TG #1335).
+        views.passwordLayout.isEnabled = format?.isPasswordSupported == true
+        views.levelLayout.isEnabled = format?.hasLevel == true
         val isSplitSupported = format?.isSplitSupported == true
-        views.volumeLayout.isVisible = isSplitSupported
+        views.volumeLayout.isEnabled = isSplitSupported
+        // Text packed as MDict changes its extension instead of getting one more.
+        binding.nameLayout.suffixText = when {
+            format != null -> ".${format.extension}"
+            isMdxSource -> null
+            else -> ".mdd"
+        }
         views.volumeSizeRow.isVisible = isSplitSupported && selectedVolume == VOLUME_CUSTOM
         views.mdictHint.isGone = format != null
     }
@@ -318,9 +320,6 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
 
         private const val INSET_DP = 8
         private const val LIST_WIDTH_DP = 224
-        private const val LIST_CHECK_MILLIS = 50L
-        private const val LIST_STILL_COUNT = 4
-        private const val LIST_MAX_COUNT = 24
         private const val MAX_WIDTH_DP = 560
 
         /** In the order of R.array.om_archive_split_units. */

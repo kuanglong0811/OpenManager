@@ -21,12 +21,14 @@ import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.mssmb2.messages.SMB2ChangeNotifyResponse
 import com.hierynomus.protocol.commons.EnumWithValue
 import com.hierynomus.protocol.commons.socket.ProxySocketFactory
+import com.hierynomus.protocol.transport.TransportException
 import com.hierynomus.smbj.ProgressListener
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.auth.OmNtlmAuthenticator
 import com.hierynomus.smbj.common.SMBRuntimeException
+import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.security.OmSecurityProvider
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.Directory
@@ -34,8 +36,6 @@ import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.PipeShare
 import com.hierynomus.smbj.share.PrinterShare
 import com.hierynomus.smbj.share.Share
-import com.rapid7.client.dcerpc.mssrvs.ServerService
-import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java8.nio.channels.SeekableByteChannel
 import jcifs.context.SingletonContext
 import me.zhanghai.android.files.provider.common.CloseableIterator
@@ -107,16 +107,8 @@ object Client {
         val session = getSession(path.authority)
         val sharePath = path.sharePath
         if (sharePath == null) {
-            val transport = try {
-                SMBTransportFactories.SRVSVC.getTransport(session)
-            } catch (e: IOException) {
-                throw ClientException(e)
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
-            }
-            val serverService = ServerService(transport)
             val netShareInfos = try {
-                serverService.shares1
+                ShareListTransport.open(session).use { it.listShares() }
             } catch (e: IOException) {
                 throw ClientException(e)
             } catch (e: SMBRuntimeException) {
@@ -126,7 +118,7 @@ object Client {
                 if (!(it.type.hasBits(ShareTypes.STYPE_PRINTQ.value)
                         || it.type.hasBits(ShareTypes.STYPE_DEVICE.value)
                         || it.type.hasBits(ShareTypes.STYPE_IPC.value))) {
-                    path.resolve(it.netName)
+                    path.resolve(it.netName.value)
                 } else {
                     null
                 }
@@ -631,35 +623,57 @@ object Client {
             }
             val password = authenticator.getPassword(authority)
                 ?: throw ClientException("No password found for $authority")
-            val socks = RemoteProxy.socketFactoryFor(authority.host)
-            val connection = try {
-                if (socks == null) {
-                    client.connect(resolveHostName(authority.host), authority.port)
-                } else {
-                    // The proxy resolves the name; NetBIOS names of this network mean nothing to it.
-                    val proxied = proxiedClient
-                        ?: SMBClient(createConfig(socks))
-                            .also { proxiedClient = it }
-                    proxied.connect(Socks5SocketFactory.addressOf(authority.host).hostAddress!!, authority.port)
-                }
-            } catch (e: IOException) {
-                throw ClientException(e)
-            }
             val authenticationContext =
                 AuthenticationContext(authority.username, password.toCharArray(), authority.domain)
             session = try {
-                connection.authenticate(authenticationContext)
-            } catch (e: SMBRuntimeException) {
-                // We need to close the connection here, otherwise future authentications reusing it
-                // will receive an exception about no available credits.
-                connection.closeSafe()
-                throw ClientException(e)
-            // TODO: kotlinc: Type mismatch: inferred type is Session? but TypeVariable(V) was
-            //  expected
-            //}
-            }!!
+                authenticate(connect(authority), authenticationContext)
+            } catch (e: Exception) {
+                // SMBJ shares one connection for each address (a server added by its IP and the
+                // same one found on the network), and the server may have closed it: once more, with
+                // a new one (#44).
+                if (generateSequence<Throwable>(e) { it.cause }.none { it is TransportException }) {
+                    throw e as? ClientException ?: ClientException(e)
+                }
+                e.printStackTrace()
+                try {
+                    authenticate(connect(authority), authenticationContext)
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                } catch (e: IOException) {
+                    throw ClientException(e)
+                }
+            }
             sessions[authority] = session
             return session
+        }
+    }
+
+    @Throws(ClientException::class)
+    private fun connect(authority: Authority): Connection {
+        val socks = RemoteProxy.socketFactoryFor(authority.host)
+        return try {
+            if (socks == null) {
+                client.connect(resolveHostName(authority.host), authority.port)
+            } else {
+                // The proxy resolves the name; NetBIOS names of this network mean nothing to it.
+                val proxied = proxiedClient
+                    ?: SMBClient(createConfig(socks))
+                        .also { proxiedClient = it }
+                proxied.connect(Socks5SocketFactory.addressOf(authority.host).hostAddress!!, authority.port)
+            }
+        } catch (e: IOException) {
+            throw ClientException(e)
+        }
+    }
+
+    private fun authenticate(connection: Connection, context: AuthenticationContext): Session {
+        var successful = false
+        try {
+            return connection.authenticate(context)!!.also { successful = true }
+        } finally {
+            // Otherwise future authentications reusing it will receive an exception about no
+            // available credits.
+            if (!successful) connection.closeSafe()
         }
     }
 

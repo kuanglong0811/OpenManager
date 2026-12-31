@@ -22,8 +22,8 @@ android {
         //noinspection OldTargetApi
         targetSdk 36
         // -PomVersionCode / -PomVersionName let CI build an "older" app to test self-updates.
-        versionCode project.hasProperty('omVersionCode') ? project.property('omVersionCode').toInteger() : 277
-        versionName project.hasProperty('omVersionName') ? project.property('omVersionName').toString() : '3.8.38'
+        versionCode project.hasProperty('omVersionCode') ? project.property('omVersionCode').toInteger() : 279
+        versionName project.hasProperty('omVersionName') ? project.property('omVersionName').toString() : '3.8.40'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
         resValue 'string', 'app_provider_authority', applicationId + '.app_provider'
@@ -69,6 +69,7 @@ android {
         debug {
             // Same shrinking as the release, so the E2E (debug builds) tests the code users get.
             minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-plugins.pro'
         }
         release {
@@ -85,7 +86,8 @@ android {
             }
             // R8 removes the unused part of the libraries (~half of the dex). See proguard-rules.pro.
             minifyEnabled true
-            shrinkResources false
+            // And the icons, texts and styles of the libraries that nothing uses. See res/raw/keep.xml.
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-plugins.pro'
             if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
                 signingConfig signingConfigs.release
@@ -113,6 +115,8 @@ android {
                     // What ANTLR's tool writes parsers in other languages with: smali only runs one.
                     '/org/antlr/codegen/**',
                     '/org/antlr/tool/templates/**',
+                    // All of them are in assets/frameworks.xz (PackedFrameworks.kt), in a quarter of the room.
+                    '/frameworks/android/**',
             ]
             pickFirsts += [
                     '**/*.txt',
@@ -603,6 +607,9 @@ dependencies {
     implementation "org.commonmark:commonmark-ext-gfm-strikethrough:$commonmark_version"
     implementation "org.commonmark:commonmark-ext-task-list-items:$commonmark_version"
     implementation "org.commonmark:commonmark-ext-autolink:$commonmark_version"
+
+    // Reads assets/frameworks.xz.
+    implementation 'org.tukaani:xz:1.10'
 
     // Dex Editor Plus: smali-dexlib2, smali-baksmali, and smali
     def smali_version = '3.0.9'

@@ -249,7 +249,13 @@ object MtFileMenuHelper {
 
         // 4. Rename
         val btnRename = view.findViewById<LinearLayout>(R.id.btnRename)
-        if (!canEditEntries || !isSingleFile || isBlockPartition) {
+        if (!isSingleFile && !isReadOnly && !isArchivePath) {
+            // Several: the batch rename, which was only in the ⋮ of the selection bar (#56).
+            btnRename.setOnClickListener {
+                dialog.dismissSafely()
+                fragment.showBatchRenameDialog()
+            }
+        } else if (!canEditEntries || !isSingleFile || isBlockPartition) {
             btnRename.alpha = 0.4f
             btnRename.isEnabled = false
         } else {

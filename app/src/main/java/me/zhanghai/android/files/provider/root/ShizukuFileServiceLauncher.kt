@@ -18,10 +18,16 @@ import androidx.annotation.Keep
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.system.exitProcess
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.provider.remote.IRemoteFileService
@@ -43,6 +49,14 @@ object ShizukuFileServiceLauncher {
 
     private const val TIMEOUT_MESSAGE =
         "Shizuku did not start the file service of OpenManager in ${START_TIMEOUT_MILLIS / 1000} s"
+
+    /** Where Shizuku works, its service starts in one or two seconds. */
+    private const val COMMAND_DELAY_MILLIS = 6 * 1000L
+
+    private const val COMMAND_TIMEOUT_MILLIS = 20 * 1000L
+
+    /** Shizuku did not start the service and the command did: next time it goes first. */
+    private var isCommandNeeded = false
 
     private val lock = Any()
 
@@ -81,75 +95,100 @@ object ShizukuFileServiceLauncher {
                 throw RemoteFileSystemException(TIMEOUT_MESSAGE)
             }
             return try {
-                runBlocking {
-                    try {
-                        withTimeout(START_TIMEOUT_MILLIS) {
-                            suspendCancellableCoroutine { continuation ->
-                                val serviceArgs = Shizuku.UserServiceArgs(
-                                    ComponentName(
-                                        application,
-                                        ShizukuFileServiceInterface::class.java
-                                    )
-                                )
-                                    .debuggable(BuildConfig.DEBUG)
-                                    .daemon(false)
-                                    .processNameSuffix("shizuku")
-                                    .version(BuildConfig.VERSION_CODE)
-                                val connection = object : ServiceConnection {
-                                    override fun onServiceConnected(
-                                        name: ComponentName,
-                                        service: IBinder
-                                    ) {
-                                        val serviceInterface =
-                                            IRemoteFileService.Stub.asInterface(service)
-                                        // It's called again if the service is restarted.
-                                        if (continuation.isActive) {
-                                            continuation.resume(serviceInterface)
-                                        }
-                                    }
-
-                                    override fun onServiceDisconnected(name: ComponentName) {
-                                        if (continuation.isActive) {
-                                            continuation.resumeWithException(
-                                                RemoteFileSystemException(
-                                                    "Shizuku service disconnected"
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    override fun onBindingDied(name: ComponentName) {
-                                        if (continuation.isActive) {
-                                            continuation.resumeWithException(
-                                                RemoteFileSystemException("Shizuku binding died")
-                                            )
-                                        }
-                                    }
-
-                                    override fun onNullBinding(name: ComponentName) {
-                                        if (continuation.isActive) {
-                                            continuation.resumeWithException(
-                                                RemoteFileSystemException("Shizuku binding is null")
-                                            )
-                                        }
-                                    }
-                                }
-                                Shizuku.bindUserService(serviceArgs, connection)
-                                continuation.invokeOnCancellation {
-                                    Shizuku.unbindUserService(serviceArgs, connection, true)
-                                }
-                            }
-                        }
-                    } catch (e: TimeoutCancellationException) {
-                        lastTimeoutMillis = SystemClock.elapsedRealtime()
-                        throw RemoteFileSystemException(TIMEOUT_MESSAGE, e)
-                    }
-                }
+                runBlocking { startWithEither() }
             } catch (e: InterruptedException) {
                 throw RemoteFileSystemException(e)
             }
         }
     }
+
+    /**
+     * Asks Shizuku for the service and, if it takes too long, also starts it with a command: on some
+     * phones Shizuku never gets to hand the service over (#51). The first one to answer is used.
+     */
+    @Throws(RemoteFileSystemException::class)
+    private suspend fun startWithEither(): IRemoteFileService = coroutineScope {
+        if (isCommandNeeded) {
+            startWithCommand().onSuccess { return@coroutineScope it }
+            isCommandNeeded = false
+        }
+        try {
+            val binding = async { runCatching { withTimeout(START_TIMEOUT_MILLIS) { bindUserService() } } }
+            withTimeoutOrNull(COMMAND_DELAY_MILLIS) { binding.await() }
+                ?.onSuccess { return@coroutineScope it }
+            val command = async { startWithCommand() }
+            val (first, other) = select {
+                binding.onAwait { it to command }
+                command.onAwait { it to binding }
+            }
+            first.onSuccess {
+                isCommandNeeded = other === binding
+                return@coroutineScope it
+            }
+            other.await().onSuccess {
+                isCommandNeeded = other === command
+                return@coroutineScope it
+            }
+            lastTimeoutMillis = SystemClock.elapsedRealtime()
+            val bindingError = binding.await().exceptionOrNull()
+            val message = if (bindingError is RemoteFileSystemException) {
+                bindingError.message
+            } else {
+                TIMEOUT_MESSAGE
+            }
+            throw RemoteFileSystemException(
+                "$message. ${command.await().exceptionOrNull()?.message}", bindingError
+            )
+        } finally {
+            // The one that lost is not needed: cancelling it ends its process.
+            coroutineContext.cancelChildren()
+        }
+    }
+
+    private suspend fun startWithCommand(): Result<IRemoteFileService> = runCatching {
+        runInterruptible(Dispatchers.IO) { ShellFileServiceStarter.start(COMMAND_TIMEOUT_MILLIS) }
+    }
+
+    private suspend fun bindUserService(): IRemoteFileService =
+        suspendCancellableCoroutine { continuation ->
+            val serviceArgs = Shizuku.UserServiceArgs(
+                ComponentName(application, ShizukuFileServiceInterface::class.java)
+            )
+                .debuggable(BuildConfig.DEBUG)
+                .daemon(false)
+                .processNameSuffix("shizuku")
+                .version(BuildConfig.VERSION_CODE)
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                    // It's called again if the service is restarted.
+                    if (continuation.isActive) {
+                        continuation.resume(IRemoteFileService.Stub.asInterface(service))
+                    }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName) {
+                    fail("Shizuku service disconnected")
+                }
+
+                override fun onBindingDied(name: ComponentName) {
+                    fail("Shizuku binding died")
+                }
+
+                override fun onNullBinding(name: ComponentName) {
+                    fail("Shizuku binding is null")
+                }
+
+                private fun fail(message: String) {
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(RemoteFileSystemException(message))
+                    }
+                }
+            }
+            Shizuku.bindUserService(serviceArgs, connection)
+            continuation.invokeOnCancellation {
+                Shizuku.unbindUserService(serviceArgs, connection, true)
+            }
+        }
 }
 
 @Keep

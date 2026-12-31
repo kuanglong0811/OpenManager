@@ -13,6 +13,8 @@
     <string name="pref_key_file_list_default_directory">key_file_list_default_directory</string>
     <string name="pref_key_file_list_persistent_drawer_open">key_file_list_persistent_drawer_open</string>
     <bool name="pref_default_value_file_list_persistent_drawer_open">true</bool>
+    <string name="pref_key_file_list_sort_symbols_latin_first">key_file_list_sort_symbols_latin_first</string>
+    <bool name="pref_default_value_file_list_sort_symbols_latin_first">false</bool>
     <string name="pref_key_file_list_show_hidden_files">key_file_list_show_hidden_files</string>
     <bool name="pref_default_value_file_list_show_hidden_files">false</bool>
     <string name="pref_key_file_list_view_type">key_file_list_view_type</string>
@@ -251,6 +253,9 @@
     <string name="pref_key_apk_extract_dir">key_apk_extract_dir</string>
     <string name="pref_key_navigation_titles">key_navigation_titles</string>
     <string name="pref_default_value_navigation_titles"></string>
+    <string name="pref_key_drawer_hidden_items">key_drawer_hidden_items</string>
+    <string-array name="pref_default_value_drawer_hidden_items" />
+    <string name="pref_key_drawer_items">key_drawer_items</string>
     <string name="pref_default_value_apk_extract_dir"></string>
     <string name="pref_key_single_panel">key_single_panel</string>
     <bool name="pref_default_value_single_panel">false</bool>

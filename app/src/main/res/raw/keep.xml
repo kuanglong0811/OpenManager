@@ -5,6 +5,7 @@
   ~ All Rights Reserved.
   -->
 
+<!-- Found by their names in CustomThemeHelper: nothing else tells the resource shrinker of their use. -->
 <resources
     xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@style/Theme.MaterialFiles*" />
+    tools:keep="@style/Theme.MaterialFiles*,@style/ThemeOverlay.MaterialFiles.Material3Accent*" />

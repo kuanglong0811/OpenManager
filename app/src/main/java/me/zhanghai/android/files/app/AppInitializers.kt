@@ -62,8 +62,22 @@ val appInitializers = listOf(
     ::initializeNightMode,
     ::createNotificationChannels,
     ::initializeTerminalBinTools,
-    ::initializeMemoryTrim
+    ::initializeMemoryTrim,
+    ::initializePackedFrameworks
 )
+
+/** Only says where they are: they are read the first time that an APK is built. */
+private fun initializePackedFrameworks() {
+    com.reandroid.apk.AndroidFrameworks.setFrameworkManager(
+        me.zhanghai.android.files.filelist.PackedFrameworks(
+            onLoaded = { version, millis ->
+                if (BuildConfig.DEBUG) android.util.Log.d("OMFrameworks", "android-$version: $millis ms")
+            }
+        ) {
+            application.assets.open(me.zhanghai.android.files.filelist.PackedFrameworks.ASSET)
+        }
+    )
+}
 
 private val webViewDebuggingInitialized = AtomicBoolean(false)
 private val smbContextInitialized = AtomicBoolean(false)

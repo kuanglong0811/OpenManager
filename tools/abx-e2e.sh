@@ -257,6 +257,8 @@ adb shell am start -n "$APPS" --es DEMO_APKTOOL_EDIT /sdcard/om_apktool_in.apk \
     --es DEMO_APKTOOL_OUT /sdcard/om_apktool_out.apk --es DEMO_APKTOOL_VERSION 9.9-om-edited >/dev/null 2>&1
 for _ in $(seq 1 90); do adb logcat -d -s OMApktool 2>/dev/null | grep -q "Edited " && break; sleep 1; done
 ed=$(adb logcat -d -s OMApktool 2>/dev/null | grep "Edited " | tail -1 | sed 's/.*OMApktool *: //')
+# What reading the frameworks out of assets/frameworks.xz costs.
+echo "      framework: $(adb logcat -d -s OMFrameworks 2>/dev/null | grep -o 'android-.*' | tr -d '\r' | tr '\n' ' ')" | tee -a "$REPORT"
 log "      $ed"
 if printf '%s' "$ed" | grep -q "failed"; then
     adb shell cat /sdcard/om_apktool_out.apk.err.txt 2>/dev/null | tr -d '\r' | head -30 | sed 's/^/        /' | tee -a "$REPORT"

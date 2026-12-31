@@ -112,7 +112,8 @@
 # Reverse-engineering libraries: reflection, templates and classes named in strings.
 -keep class com.reandroid.** { *; }
 -keep class com.android.tools.smali.** { *; }
--keep class org.antlr.** { *; }
+# Not the rest of ANTLR 3, its parser generator: smali was built with it and only runs the parser.
+-keep class org.antlr.runtime.** { *; }
 -keep class org.stringtemplate.** { *; }
 -keep class com.android.apksig.** { *; }
 # Editor, SMB1 and smbj's event bus (handlers are found by their annotation).

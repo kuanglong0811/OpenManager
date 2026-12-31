@@ -57,6 +57,13 @@ object Settings {
             R.bool.pref_default_value_file_list_persistent_drawer_open
         )
 
+    /** The order of names of MT Manager. */
+    val FILE_LIST_SORT_SYMBOLS_LATIN_FIRST: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_file_list_sort_symbols_latin_first,
+            R.bool.pref_default_value_file_list_sort_symbols_latin_first
+        )
+
     val FILE_LIST_SHOW_HIDDEN_FILES: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_file_list_show_hidden_files,
@@ -248,6 +255,12 @@ object Settings {
     val NAVIGATION_TITLES: SettingLiveData<String> = StringSettingLiveData(
         R.string.pref_key_navigation_titles,
         R.string.pref_default_value_navigation_titles
+    )
+
+    /** Entries of the side bar the user hid; see DrawerItems. */
+    val DRAWER_HIDDEN_ITEMS: SettingLiveData<Set<String>> = StringSetSettingLiveData(
+        R.string.pref_key_drawer_hidden_items,
+        R.array.pref_default_value_drawer_hidden_items
     )
 
     /** OM's own touch vibrations (selecting, long presses); see Haptics. */

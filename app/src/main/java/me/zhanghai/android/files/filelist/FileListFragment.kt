@@ -152,6 +152,7 @@ import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.ui.dismissSafely
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.ui.runWithProgressDialog
+import me.zhanghai.android.files.util.getParcelableSafe
 import me.zhanghai.android.files.util.Haptics
 import me.zhanghai.android.files.util.DebouncedRunnable
 import me.zhanghai.android.files.util.Failure
@@ -652,7 +653,28 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (activity !is FileListActivity) {
             setHasOptionsMenu(true)
         }
+        // A folder of a server or a document that is gone must not keep the app from opening.
+        restoredPath = try {
+            savedInstanceState?.getParcelableSafe<Parcelable>(STATE_CURRENT_PATH) as? Path
+        } catch (e: RuntimeException) {
+            android.util.Log.w("OMPanels", "Cannot restore the folder", e)
+            null
+        }
     }
+
+    /**
+     * Editing an app takes memory and Android may end the process meanwhile, view model included:
+     * both panels came back at home instead of where they were (TG #1347).
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Restored and never shown again: what it was given back is still the folder it is in.
+        val path = (if (viewModel.hasTrail) viewModel.currentPath else restoredPath) as? Parcelable ?: return
+        outState.putParcelable(STATE_CURRENT_PATH, path)
+    }
+
+    /** The folder this panel was in when Android ended the process, until the panel opens it. */
+    private var restoredPath: Path? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -962,7 +984,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     }
                 }
             }
-            viewModel.resetTo(path ?: homeDirectory)
+            viewModel.resetTo(restoredPath ?: path ?: homeDirectory)
+            restoredPath = null
             if (pickOptions != null) {
                 if (me.zhanghai.android.files.BuildConfig.DEBUG) {
                     android.util.Log.d("OMPick", "mode=${pickOptions.mode} multiple=${pickOptions.allowMultiple} types=${pickOptions.mimeTypes.joinToString { it.value }}")
@@ -1044,6 +1067,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
+        }
+        Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.observe(viewLifecycleOwner) {
+            updateAdapterFileList()
         }
     }
 
@@ -2220,6 +2246,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             setText(R.string.om_sort_dirs_first)
             isChecked = sort.isDirectoriesFirst
         }
+        val symbolsAndLatinFirst = android.widget.CheckBox(context).apply {
+            id = SORT_SYMBOLS_LATIN_FIRST_ID
+            setText(R.string.om_sort_symbols_latin_first)
+            isChecked = Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.valueCompat
+        }
         val padding = (22 * density).toInt()
         val content = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -2230,6 +2261,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             addView(pathSpecific)
             addView(descending)
             addView(directoriesFirst)
+            addView(symbolsAndLatinFirst)
         }
         val host = activity as? FileListActivity
         val title = when {
@@ -2251,6 +2283,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 if (order != viewModel.sortOptions.order) viewModel.setSortOrder(order)
                 if (directoriesFirst.isChecked != viewModel.sortOptions.isDirectoriesFirst) {
                     viewModel.setSortDirectoriesFirst(directoriesFirst.isChecked)
+                }
+                if (symbolsAndLatinFirst.isChecked != Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.valueCompat) {
+                    Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.putValue(symbolsAndLatinFirst.isChecked)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -2357,6 +2392,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val showHidden = Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
         val sortOptions = viewModel.sortOptionsOrDefault
+        val symbolsAndLatinFirst = Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.valueCompat
         val isSearching = viewModel.searchState.isSearching
         val path = currentPath
         val hasParent = !isHomeOrRootPath(path) && path.parentOrArchiveParent != null
@@ -2380,7 +2416,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 parentItem = parentItem,
                 previousList = previousList,
                 computeDiff = true,
-                pinned = pinned
+                pinned = pinned,
+                symbolsAndLatinFirst = symbolsAndLatinFirst
             )
             adapter.searchRoot = if (isSearching) path else null
             adapter.applyPreparedList(prepared, isSearching, isSharedStorage)
@@ -2401,7 +2438,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 parentItem = parentItem,
                 previousList = previousList,
                 computeDiff = true,
-                pinned = pinned
+                pinned = pinned,
+                symbolsAndLatinFirst = symbolsAndLatinFirst
             )
             withContext(Dispatchers.Main) {
                 if (gen != listPrepareGeneration || !isAdded || view == null) {
@@ -4129,6 +4167,15 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         MtFileMenuHelper.show(this, file)
     }
 
+    /** Renames all the selected files with a pattern. */
+    fun showBatchRenameDialog() {
+        val names = viewModel.fileListStateful.value.orEmpty().map { it.name }.toSet()
+        BatchRenameDialog.show(requireActivity(), currentPath, selectedFiles.toList(), names) {
+            clearSelectedFiles()
+            reload()
+        }
+    }
+
     fun showCreateFileDialog() {
         CreateFileDialogFragment.show(this)
     }
@@ -5019,8 +5066,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     companion object {
+        private const val STATE_CURRENT_PATH = "om_panel_current_path"
         private const val VIEW_TYPE_ID_BASE = 1000
         private const val SORT_BY_ID_BASE = 1200
+        private const val SORT_SYMBOLS_LATIN_FIRST_ID = 1210
         private const val VIEW_SCOPE_FOLDER_ID = 1100
         private const val VIEW_SCOPE_ALL_ID = 1101
         private const val ACTION_VIEW_DOWNLOADS =

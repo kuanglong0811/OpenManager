@@ -18,7 +18,7 @@ private val rootStrategy: RootStrategy
     get() {
         if (isRunningAsRoot) return RootStrategy.NEVER
         val requestRoot = Settings.REQUEST_ROOT_PERMISSION.valueCompat
-        val shizukuReady = ShizukuManager.ready()
+        val shizukuReady = isShizukuReady()
         if (!requestRoot && !shizukuReady) {
             return RootStrategy.NEVER
         }
@@ -27,6 +27,23 @@ private val rootStrategy: RootStrategy
         }
         return Settings.ROOT_STRATEGY.valueCompat
     }
+
+@Volatile
+private var shizukuReadyUntil = 0L
+
+/**
+ * This is asked for each file of a folder, and each answer takes three calls to Shizuku. Only a yes
+ * is kept, for a moment: if Shizuku ends meanwhile the file is read without it, as after any error.
+ */
+private fun isShizukuReady(): Boolean {
+    val now = System.nanoTime() / 1_000_000
+    if (now < shizukuReadyUntil) return true
+    val isReady = ShizukuManager.ready()
+    shizukuReadyUntil = if (isReady) now + SHIZUKU_READY_MILLIS else 0L
+    return isReady
+}
+
+private const val SHIZUKU_READY_MILLIS = 1000L
 
 /** Whether [callRootable] is now getting its answers from the file service, when it needs them. */
 internal val isFileServiceInUse: Boolean

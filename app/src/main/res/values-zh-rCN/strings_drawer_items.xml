@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<!-- Hiding entries of the side bar (issue #57). -->
+<resources>
+    <string name="om_drawer_items_title">侧边栏项目</string>
+    <string name="om_drawer_items_summary">选择侧边栏显示哪些项目。在侧边栏中长按“本地”或“工具”也可打开此设置。</string>
+    <string name="om_drawer_items_show_all">全部显示</string>
+</resources>

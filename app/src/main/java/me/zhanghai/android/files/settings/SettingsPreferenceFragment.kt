@@ -129,6 +129,10 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
                 true
             }
 
+        findPreference<Preference>(getString(R.string.pref_key_drawer_items))?.setOnPreferenceClickListener {
+            me.zhanghai.android.files.navigation.DrawerItems.showDialog(requireContext())
+            true
+        }
         findPreference<Preference>(getString(R.string.pref_key_bottom_bar_long_press))?.setOnPreferenceClickListener {
             me.zhanghai.android.files.filelist.BottomBarLongPress.showEditor(requireActivity())
             true

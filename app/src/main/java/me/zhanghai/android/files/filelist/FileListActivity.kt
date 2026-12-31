@@ -84,6 +84,7 @@ import me.zhanghai.android.files.ftpserver.FtpServerActivity
 import me.zhanghai.android.files.ftpserver.FtpServerService
 import me.zhanghai.android.files.settings.CustomBackground
 import me.zhanghai.android.files.settings.PerformanceModeManager
+import me.zhanghai.android.files.navigation.DrawerItems
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
@@ -1424,6 +1425,11 @@ open class FileListActivity : AppActivity() {
                             activeFragment.showCreateArchiveDialog(fileItemSetOf(it))
                         }
                     }
+                    // E2E (tools/archive-android-data-e2e.sh): into the archive that is open.
+                    "archive_add_here" -> activeFragment.copyIntoArchiveIfPossible(
+                        listOf(java8.nio.file.Paths.get(demoFile ?: return@postDelayed)),
+                        activeFragment.currentPath
+                    )
                     // E2E (tools/create-dialogs-e2e.sh)
                     "create_folder" -> activeFragment.showCreateDirectoryDialog()
                     "create_file" -> activeFragment.showCreateFileDialog()
@@ -1937,6 +1943,7 @@ open class FileListActivity : AppActivity() {
         updateRecycleBinVisibility()
         Settings.MOVE_TO_RECYCLE_BIN_ON_DELETE.observe(this) { updateRecycleBinVisibility() }
         Settings.ENABLE_RECYCLE_BIN.observe(this) { updateRecycleBinVisibility() }
+        Settings.DRAWER_HIDDEN_ITEMS.observe(this) { updateRecycleBinVisibility() }
 
         drawerItemRecycleBin?.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
@@ -2310,11 +2317,15 @@ open class FileListActivity : AppActivity() {
     }
 
     /**
-     * Every tool has its row in the side bar (owner, 3.5.4: no "More tools" behind a tap); the
-     * recycle bin's only while it is turned on.
+     * Every entry has its row in the side bar (owner, 3.5.4: no "More tools" behind a tap) unless
+     * the user hid it (#57); the recycle bin's only while it is turned on.
      */
     private fun applyDrawerToolVisibility() {
-        findViewById<View>(R.id.drawerItemRecycleBin)?.isVisible = Settings.isRecycleBinActive
+        val hidden = Settings.DRAWER_HIDDEN_ITEMS.valueCompat
+        for (item in DrawerItems.entries) {
+            findViewById<View>(item.viewId)?.isVisible = item.key !in hidden &&
+                (item != DrawerItems.RECYCLE_BIN || Settings.isRecycleBinActive)
+        }
     }
 
     /**
@@ -2347,6 +2358,12 @@ open class FileListActivity : AppActivity() {
                 val open = !content.isVisible
                 prefs.edit().putBoolean(key, !open).apply()
                 show(open)
+            }
+            if (headerId == R.id.tvDrawerLocalHeader || headerId == R.id.tvDrawerToolsHeader) {
+                header.setOnLongClickListener {
+                    DrawerItems.showDialog(this)
+                    true
+                }
             }
         }
     }
@@ -5115,12 +5132,7 @@ open class FileListActivity : AppActivity() {
                     true
                 }
                 14 -> {
-                    val fragment = activeFragment
-                    val names = fragment.viewModel.fileListStateful.value.orEmpty().map { it.name }.toSet()
-                    BatchRenameDialog.show(this, fragment.currentPath, fragment.selectedFiles.toList(), names) {
-                        fragment.clearSelectedFiles()
-                        fragment.reload()
-                    }
+                    activeFragment.showBatchRenameDialog()
                     true
                 }
                 15 -> {

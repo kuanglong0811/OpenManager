@@ -64,7 +64,8 @@ object FileListEngine {
         parentItem: FileItem?,
         previousList: List<FileItem>?,
         computeDiff: Boolean,
-        pinned: Set<String> = emptySet()
+        pinned: Set<String> = emptySet(),
+        symbolsAndLatinFirst: Boolean = false
     ): PreparedFileList {
         val filtered = ArrayList<FileItem>(rawFiles.size)
         var dirCount = 0
@@ -82,7 +83,7 @@ object FileListEngine {
         }
 
         if (!isSearching && filtered.size > 1) {
-            filtered.sortWith(sortOptions.createComparator())
+            filtered.sortWith(sortOptions.createComparator(symbolsAndLatinFirst))
         }
         val ordered = if (!isSearching && pinned.isNotEmpty()) {
             PinnedFolders.pinnedFirst(
