@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager
 object TerminalSettings {
     private const val PREF_START_PATH = "terminal_start_path"
     private const val PREF_FONT_SIZE = "terminal_font_size"
+    private const val PREF_FONT = "terminal_font"
     private const val PREF_KEEP_BLACK_THEME = "terminal_keep_black_theme"
     private const val PREF_ROOT_SESSION = "terminal_root_session"
     private const val PREF_INSTANT_TYPING = "terminal_instant_typing"
@@ -55,6 +56,20 @@ object TerminalSettings {
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putInt(PREF_FONT_SIZE, clamped)
         }
+    }
+
+    /** One of [TerminalFonts.ALL]. */
+    fun getFont(context: Context): String {
+        val font = PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_FONT, null)
+        return if (font in TerminalFonts.ALL && (font != TerminalFonts.CUSTOM || TerminalFonts.customFile(context).isFile)) {
+            font!!
+        } else {
+            TerminalFonts.DEFAULT
+        }
+    }
+
+    fun setFont(context: Context, font: String) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit { putString(PREF_FONT, font) }
     }
 
     fun isKeepBlackTheme(context: Context): Boolean {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_quick_access">Truy cập nhanh</string>
+    <string name="om_quick_access_added">Đã thêm %1$s vào thanh bên</string>
+    <string name="om_quick_access_removed">Đã xóa %1$s khỏi thanh bên</string>
+    <string name="om_quick_access_remove">Xóa khỏi truy cập nhanh</string>
+</resources>

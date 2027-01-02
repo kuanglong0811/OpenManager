@@ -66,7 +66,9 @@ data class RemoteProfile(
     val portForwards: String = "",
     /** Telnet only: the user accepted that this profile travels unencrypted. */
     val telnetRiskAccepted: Boolean = false,
-    val lastUsedMillis: Long = 0L
+    val lastUsedMillis: Long = 0L,
+    /** SSH only: its files open from the side bar of the explorer. */
+    val isInQuickAccess: Boolean = false
 ) {
     val displayName: String
         get() = name.ifBlank { endpoint }
@@ -104,6 +106,7 @@ data class RemoteProfile(
         put("portForwards", portForwards)
         put("telnetRiskAccepted", telnetRiskAccepted)
         put("lastUsedMillis", lastUsedMillis)
+        put("quickAccess", isInQuickAccess)
     }
 
     /** Returns null when the profile cannot be used to connect. */
@@ -143,7 +146,8 @@ data class RemoteProfile(
                     .coerceIn(0, 600),
                 portForwards = json.optString("portForwards"),
                 telnetRiskAccepted = json.optBoolean("telnetRiskAccepted", false),
-                lastUsedMillis = json.optLong("lastUsedMillis", 0L)
+                lastUsedMillis = json.optLong("lastUsedMillis", 0L),
+                isInQuickAccess = json.optBoolean("quickAccess", false)
             )
         }
 

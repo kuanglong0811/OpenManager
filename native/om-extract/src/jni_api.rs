@@ -129,6 +129,75 @@ pub extern "system" fn Java_me_zhanghai_android_files_filejob_NativeExtractor_na
     }
 }
 
+fn optional_string(env: &mut JNIEnv, s: &JString) -> Option<String> {
+    if s.is_null() { None } else { env.get_string(s).ok().map(Into::into) }
+}
+
+/// The list of a 7z: "code\tmessage", then "flags\tsize\tmtimeMs\tmode\tname" for each entry
+/// (flags: 1 folder, 2 encrypted, 4 it has a time; mode 0: none).
+#[no_mangle]
+pub extern "system" fn Java_me_zhanghai_android_files_filejob_NativeExtractor_nativeSevenZipList(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    password: JString,
+) -> jni::sys::jobjectArray {
+    let path = jstring_to_path(&mut env, &path);
+    let password = optional_string(&mut env, &password);
+    let result = std::panic::catch_unwind(|| crate::sevenz::list(&path, password.as_deref()))
+        .unwrap_or_else(|_| Err(ExtractError::Internal("panic".into())));
+    let (head, entries) = match result {
+        Ok(entries) => ("0\t".to_string(), entries),
+        Err(e) => (format!("{}\t{}", e.code(), e.message()), Vec::new()),
+    };
+    let Ok(array) = env.new_object_array(entries.len() as i32 + 1, "java/lang/String", JObject::null()) else {
+        return std::ptr::null_mut();
+    };
+    let lines = std::iter::once(head).chain(entries.into_iter().map(|e| {
+        let flags = e.is_dir as u8 | (e.is_encrypted as u8) << 1 | (e.mtime_ms.is_some() as u8) << 2;
+        format!("{flags}\t{}\t{}\t{}\t{}", e.size, e.mtime_ms.unwrap_or(0), e.unix_mode.unwrap_or(0), e.name)
+    }));
+    for (i, line) in lines.enumerate() {
+        let Ok(line) = env.new_string(line) else { return std::ptr::null_mut() };
+        if env.set_object_array_element(&array, i as i32, &line).is_err() {
+            return std::ptr::null_mut();
+        }
+        let _ = env.delete_local_ref(line);
+    }
+    array.into_raw()
+}
+
+/// Writes one file of a 7z to `fd`, the writing end of a pipe, which stays open. Its code; 2
+/// (cancelled) when nobody reads the pipe any more.
+#[no_mangle]
+pub extern "system" fn Java_me_zhanghai_android_files_filejob_NativeExtractor_nativeSevenZipRead(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    password: JString,
+    name: JString,
+    fd: jint,
+) -> jint {
+    use std::os::fd::FromRawFd;
+    let path = jstring_to_path(&mut env, &path);
+    let password = optional_string(&mut env, &password);
+    let name: String = env.get_string(&name).map(Into::into).unwrap_or_default();
+    let result = std::panic::catch_unwind(|| {
+        // The caller closes it.
+        let mut out = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) });
+        let closed = || {
+            let mut poll = libc::pollfd { fd, events: 0, revents: 0 };
+            unsafe { libc::poll(&mut poll, 1, 0) > 0 && poll.revents & libc::POLLERR != 0 }
+        };
+        crate::sevenz::read_entry(&path, password.as_deref(), &name, &mut *out, &closed)
+    });
+    match result {
+        Ok(Ok(())) => 0,
+        Ok(Err(e)) => e.code(),
+        Err(_) => ExtractError::Internal(String::new()).code(),
+    }
+}
+
 /// [code, files, dirs, symlinks, bytesIn, bytesOut, parts]
 #[no_mangle]
 pub extern "system" fn Java_me_zhanghai_android_files_filejob_NativeExtractor_nativeZip(

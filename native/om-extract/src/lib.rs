@@ -22,7 +22,7 @@ pub mod walk;
 pub mod mdict;
 mod pty;
 pub mod safe;
-mod sevenz;
+pub mod sevenz;
 mod streams;
 mod vault_jni;
 pub mod volumes;

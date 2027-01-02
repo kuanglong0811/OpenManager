@@ -16,7 +16,7 @@ import me.zhanghai.android.files.colorpicker.BaseColorPreference
 import me.zhanghai.android.files.colorpicker.ColorPreferenceDialogFragment
 import me.zhanghai.android.files.compat.getColorCompat
 
-class ThemeColorPreference : BaseColorPreference {
+open class ThemeColorPreference : BaseColorPreference {
     private lateinit var _stringValue: String
     var stringValue: String
         get() = _stringValue
@@ -50,8 +50,8 @@ class ThemeColorPreference : BaseColorPreference {
         @ColorInt
         get() = entryValues[defaultStringValue.toInt()]
 
-    override var entryValues: IntArray
-        private set
+    final override var entryValues: IntArray
+        protected set
 
     constructor(context: Context) : super(context)
 

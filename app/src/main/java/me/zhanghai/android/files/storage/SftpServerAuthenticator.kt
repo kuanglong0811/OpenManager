@@ -5,10 +5,14 @@
 
 package me.zhanghai.android.files.storage
 
+import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.provider.sftp.client.Authentication
 import me.zhanghai.android.files.provider.sftp.client.Authenticator
 import me.zhanghai.android.files.provider.sftp.client.Authority
 import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.terminal.remote.RemoteFilesLauncher
+import me.zhanghai.android.files.terminal.remote.RemoteProfileStore
+import me.zhanghai.android.files.terminal.remote.RemoteProtocol
 import me.zhanghai.android.files.util.valueCompat
 
 object SftpServerAuthenticator : Authenticator {
@@ -26,7 +30,13 @@ object SftpServerAuthenticator : Authenticator {
         } ?: Settings.STORAGES.valueCompat.find {
             it is SftpServer && it.authority == authority
         } as SftpServer?
+        // A panel that Android restored on the server of an SSH profile, opened in another run.
         return server?.authentication
+            ?: RemoteProfileStore.list(application).firstNotNullOfOrNull { profile ->
+                profile.takeIf {
+                    it.protocol == RemoteProtocol.SSH && RemoteFilesLauncher.authority(it) == authority
+                }?.let { RemoteFilesLauncher.authentication(it) }
+            }
     }
 
     fun addTransientServer(server: SftpServer) {

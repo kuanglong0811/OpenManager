@@ -3,4 +3,8 @@
     <string name="om_recent_folders">最近访问的文件夹</string>
     <string name="om_recent_folders_all">全部最近访问的文件夹</string>
     <string name="om_recent_folders_clear">清除最近记录</string>
+    <string name="settings_show_recent_folders_sidebar_title">在侧边栏中显示最近访问的文件夹</string>
+    <string name="settings_show_recent_folders_sidebar_summary">关闭后仍可在“跳转到路径”中找到。</string>
+    <string name="settings_show_top_back_button_title">在顶部栏显示返回按钮</string>
+    <string name="settings_show_top_back_button_summary">返回上级文件夹的箭头。关闭后，“..”行、底部栏和返回手势仍然可用。</string>
 </resources>

@@ -6,6 +6,7 @@
     <string name="om_audio_next_song">Berikutnya</string>
     <string name="om_audio_cover">Sampul</string>
     <string name="om_audio_lyrics">Lirik</string>
+    <string name="om_audio_favorite">Favorit</string>
     <string name="om_audio_no_lyrics">Tidak ada lirik. Letakkan file .lrc bernama sama di sebelah lagu.</string>
     <string name="om_audio_queue">Antrean</string>
     <string name="om_audio_queue_title_format">Antrean (%1$d/%2$d)</string>

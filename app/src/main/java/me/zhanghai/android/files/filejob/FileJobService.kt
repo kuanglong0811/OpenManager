@@ -130,6 +130,17 @@ class FileJobService : Service() {
             )
         }
 
+        /** See [EditArchiveJob]. */
+        fun <T : Any> editArchive(
+            title: String,
+            context: Context,
+            edit: (Context, me.zhanghai.android.files.provider.archive.ArchiveEditProgress) -> T,
+            describeError: (Throwable) -> String,
+            onEnd: (T?) -> Unit
+        ) {
+            startJob(EditArchiveJob(title, edit, describeError, onEnd), context)
+        }
+
         fun copy(sources: List<Path>, targetDirectory: Path, context: Context) {
             startJob(CopyFileJob(sources, targetDirectory), context)
         }
@@ -146,8 +157,11 @@ class FileJobService : Service() {
             startJob(MoveFileJob(sources, targetDirectory), context)
         }
 
-        fun installApk(file: Path, context: Context) {
-            startJob(InstallApkJob(file), context)
+        fun installApk(
+            file: Path, context: Context,
+            installerApp: String = me.zhanghai.android.files.filelist.ApkInstallerApps.chosen()
+        ) {
+            startJob(InstallApkJob(file, installerApp), context)
         }
 
         fun extractPayload(payload: Path, names: Set<String>, outDir: java.io.File, context: Context) {

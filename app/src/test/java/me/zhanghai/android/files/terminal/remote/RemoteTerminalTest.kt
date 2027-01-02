@@ -156,6 +156,15 @@ class RemoteTerminalTest {
     }
 
     @Test
+    fun quickAccessIsKeptWithTheProfile() {
+        val pinned = RemoteProfile(name = "VPS", host = "example.com", username = "me", isInQuickAccess = true)
+        assertTrue(RemoteProfile.fromPublicJson(pinned.toPublicJson()).isInQuickAccess)
+        // The profiles saved before 3.8.41 do not have it.
+        val old = pinned.toPublicJson().apply { remove("quickAccess") }
+        assertFalse(RemoteProfile.fromPublicJson(old).isInQuickAccess)
+    }
+
+    @Test
     fun terminalButtonLongPressOffersRemoteProfiles() {
         val activity = resolveMainFile("java/me/zhanghai/android/files/filelist/FileListActivity.kt").readText()
         val longPress = activity.substringAfter("R.id.drawerItemTerminal)?.setOnLongClickListener")

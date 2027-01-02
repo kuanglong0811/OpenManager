@@ -22,4 +22,5 @@
     </string-array>
     <string name="om_archive_split_size_error">Nhập kích thước từ 64 KB đến 1 TB</string>
     <string name="om_archive_split_too_many_format">Sẽ cần hơn %1$d phần: hãy chọn kích thước lớn hơn</string>
+    <string name="om_archive_7z_encrypted_remote">Tệp 7z này được mã hóa và chỉ mở được từ bộ nhớ điện thoại. Hãy sao chép nó vào điện thoại trước.</string>
 </resources>

@@ -16,6 +16,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.util.extraPath
+import me.zhanghai.android.files.util.hasPathExtra
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.viewer.audio.AudioPlayerActivity
 import me.zhanghai.android.files.viewer.docx.DocxViewerActivity
@@ -152,6 +153,13 @@ class SmartOpenActivity : AppActivity() {
                 finish()
             }
         }
+    }
+
+    companion object {
+        /** Whether [intent] opens an address of another app, and not a path. */
+        fun isAddressOfOtherApp(intent: Intent): Boolean =
+            intent.action == Intent.ACTION_VIEW && intent.scheme == android.content.ContentResolver.SCHEME_CONTENT &&
+                !intent.hasPathExtra
     }
 
 }

@@ -54,7 +54,9 @@ data class OpenManagerPalette(
     @ColorInt val textSecondary: Int,
     @ColorInt val iconTint: Int,
     @ColorInt val drawerIconTint: Int,
-    @ColorInt val dividerLineColor: Int
+    @ColorInt val dividerLineColor: Int,
+    /** The backgrounds have the color of the user: see [withBackground]. */
+    val hasBackgroundColor: Boolean = false
 ) {
     /**
      * Contrasting foreground color to draw on top of [accentColor] (e.g. FAB icons).
@@ -69,6 +71,26 @@ data class OpenManagerPalette(
             return if (luminance > 0.55) 0xFF121212.toInt() else 0xFFFFFFFF.toInt()
         }
 
+    /** The dark theme as the layouts are drawn, that then have nothing to change. */
+    val isPlainDark: Boolean
+        get() = isDark && !isAmoled && !hasBackgroundColor
+
+    /**
+     * The same backgrounds with the hue of [color]. Each one keeps how light it is, so that what
+     * is over it is read as before. Pure black stays black.
+     */
+    fun withBackground(@ColorInt color: Int): OpenManagerPalette {
+        if (isAmoled) return this
+        fun tint(@ColorInt background: Int) = tinted(background, color, isDark)
+        return copy(
+            toolbarBg = tint(toolbarBg), appBarBg = tint(appBarBg), activePanelBg = tint(activePanelBg),
+            inactivePanelBg = tint(inactivePanelBg), paneDivider = if (paneDivider == accentColor) paneDivider else tint(paneDivider),
+            bottomBarBg = tint(bottomBarBg), drawerBg = tint(drawerBg), drawerHeaderBg = tint(drawerHeaderBg),
+            drawerCircleBg = tint(drawerCircleBg), dialogBg = tint(dialogBg), cardBg = tint(cardBg), screenBg = tint(screenBg),
+            dividerLineColor = tint(dividerLineColor), hasBackgroundColor = true
+        )
+    }
+
     /**
      * Dynamically adapts dark-hardcoded XML dialog layouts to Light and True Black AMOLED modes,
      * while leaving Default Dark Mode (MT style) pixel-identical.
@@ -78,7 +100,7 @@ data class OpenManagerPalette(
         cornerRadiusDp: Float = 0f,
         strokeWidthDp: Float = 0f
     ) {
-        if (isDark && !isAmoled) return
+        if (isPlainDark) return
 
         val density = root.resources.displayMetrics.density
         if (cornerRadiusDp > 0f) {
@@ -183,6 +205,29 @@ data class OpenManagerPalette(
         const val PANEL_CONTRAST_STANDARD = 0
         const val PANEL_CONTRAST_HIGH = 1
         const val PANEL_CONTRAST_UNIFORM = 2
+
+        /** The grey [background] with the hue of [color], and as light as it was. */
+        @ColorInt
+        internal fun tinted(@ColorInt background: Int, @ColorInt color: Int, isDark: Boolean): Int {
+            fun channels(value: Int) = doubleArrayOf((value shr 16 and 0xFF) / 255.0, (value shr 8 and 0xFF) / 255.0, (value and 0xFF) / 255.0)
+            fun light(c: DoubleArray) = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+            val hue = channels(color)
+            val hueLight = light(hue)
+            // On white there is no room for any color: it is taken a little below.
+            val target = light(channels(background)).let { if (isDark) it else it * 0.965 }
+            // As much of the color as fits at that light, up to a part of it.
+            var strength = if (isDark) 0.22 else 0.30
+            for (channel in hue) {
+                val away = channel - hueLight
+                if (away > 0) strength = minOf(strength, (1 - target) / away)
+                if (away < 0) strength = minOf(strength, target / -away)
+            }
+            var result = 0xFF
+            for (channel in hue) {
+                result = result shl 8 or Math.round((target + (channel - hueLight) * strength).coerceIn(0.0, 1.0) * 255).toInt()
+            }
+            return result
+        }
 
         fun isNeutralColor(@ColorInt color: Int, maxChannelDelta: Int = 20): Boolean {
             val a = (color ushr 24) and 0xFF
@@ -393,12 +438,19 @@ data class OpenManagerPalette(
                 PANEL_CONTRAST_STANDARD
             }
             val accentColor = resolveAccentColor(context, isDark)
-            val base = compute(
+            val plain = compute(
                 isDark = isDark,
                 isAmoled = isAmoled,
                 accentColor = accentColor,
                 dualPanelContrast = dualPanelContrast
             )
+            val backgroundColor = try {
+                Settings.BACKGROUND_COLOR.valueCompat
+            } catch (_: Throwable) {
+                ThemeColor.COLOR_PRIMARY
+            }
+            val base = if (backgroundColor == ThemeColor.COLOR_PRIMARY) plain else
+                plain.withBackground(ContextCompat.getColor(context, backgroundColor.resourceId))
             return try {
                 me.zhanghai.android.files.extensions.OmThemeManager.applyColorOverrides(base)
             } catch (_: Throwable) {

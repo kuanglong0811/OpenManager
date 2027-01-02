@@ -46,6 +46,12 @@ class SettingsActivity : AppActivity(), OnThemeChangedListener, OnNightModeChang
                     .firstOrNull { it.name.equals(name, ignoreCase = true) }
                     ?.let { Settings.THEME_COLOR.putValue(it) }
             }
+            intent.getStringExtra("DEMO_BACKGROUND_COLOR")?.let { name ->
+                me.zhanghai.android.files.theme.custom.ThemeColor.entries
+                    .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?.let { Settings.BACKGROUND_COLOR.putValue(it) }
+                intent.removeExtra("DEMO_BACKGROUND_COLOR")
+            }
             demoThemeTarget(intent.getStringExtra("DEMO_THEME"))?.let { (night, black) ->
                 Settings.BLACK_NIGHT_MODE.putValue(black)
                 Settings.NIGHT_MODE.putValue(night)

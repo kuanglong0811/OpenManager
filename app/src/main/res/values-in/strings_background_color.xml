@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_background_color_title">Warna latar</string>
+    <string name="settings_background_color_summary">Memberi warna pada panel, menu samping, dan layar tanpa mengubah terangnya. Hitam (AMOLED) tetap hitam.</string>
+</resources>

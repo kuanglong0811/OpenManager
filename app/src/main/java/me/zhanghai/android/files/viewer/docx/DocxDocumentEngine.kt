@@ -33,6 +33,8 @@ data class DocxMetadata(
 data class DocxDocument(
     val metadata: DocxMetadata,
     val htmlContent: String,
+    /** Its pages are pictures, as in a comic: counting words says nothing of it. */
+    val isComic: Boolean = false,
     val plainText: String,
     /** Only the start of the book is here: the rest does not fit in memory (FictionBook). */
     val truncated: Boolean = false

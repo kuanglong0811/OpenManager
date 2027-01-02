@@ -48,6 +48,30 @@
             android:layout_marginTop="12dp"
             android:layout_marginBottom="12dp" />
 
+        <RadioGroup
+            android:id="@+id/rgKind"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp">
+
+            <RadioButton
+                android:id="@+id/rbKindSame"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/om_dup_kind_same"
+                android:checked="true"
+                android:textColor="#F0F6FC"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/rbKindSimilar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/om_dup_kind_similar"
+                android:textColor="#F0F6FC"
+                android:textSize="14sp" />
+        </RadioGroup>
+
         <!-- Recursive switch -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -125,28 +149,35 @@
         </RadioGroup>
 
         <!-- Extension filter -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/om_dup_ext_filter"
-            android:textColor="#8B949E"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/editExtensionFilter"
+        <LinearLayout
+            android:id="@+id/layoutExtension"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:layout_marginTop="4dp"
-            android:background="#282828"
-            android:hint="@string/om_dup_ext_hint"
-            android:textColorHint="#6E7681"
-            android:textColor="#F0F6FC"
-            android:textSize="13sp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:singleLine="true" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/om_dup_ext_filter"
+                android:textColor="#8B949E"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/editExtensionFilter"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="4dp"
+                android:background="#282828"
+                android:hint="@string/om_dup_ext_hint"
+                android:textColorHint="#6E7681"
+                android:textColor="#F0F6FC"
+                android:textSize="13sp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:singleLine="true" />
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnStartScan"

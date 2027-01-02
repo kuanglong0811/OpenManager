@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_background_color_title">背景颜色</string>
+    <string name="settings_background_color_summary">为面板、侧边栏和各个界面着色，明暗程度保持不变。纯黑（AMOLED）仍为黑色。</string>
+</resources>

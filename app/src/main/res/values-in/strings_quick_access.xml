@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_quick_access">Akses cepat</string>
+    <string name="om_quick_access_added">%1$s ditambahkan ke bilah samping</string>
+    <string name="om_quick_access_removed">%1$s dihapus dari bilah samping</string>
+    <string name="om_quick_access_remove">Hapus dari akses cepat</string>
+</resources>

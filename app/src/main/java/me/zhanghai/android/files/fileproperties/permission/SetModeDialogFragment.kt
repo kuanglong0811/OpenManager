@@ -68,7 +68,7 @@ class SetModeDialogFragment : AppCompatDialogFragment() {
             .also { dialog ->
                 dialog.setOnShowListener {
                     val isDefaultDark = palette.isDark && !palette.isAmoled
-                    val bgColor = if (isDefaultDark) android.graphics.Color.parseColor("#303030") else palette.dialogBg
+                    val bgColor = if (palette.isPlainDark) android.graphics.Color.parseColor("#303030") else palette.dialogBg
                     val posColor = if (isDefaultDark) android.graphics.Color.parseColor("#64B5F6") else palette.accentColor
                     val negColor = if (isDefaultDark) android.graphics.Color.parseColor("#BDBDBD") else palette.textSecondary
 

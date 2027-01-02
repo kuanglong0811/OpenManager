@@ -148,4 +148,31 @@ class AppearanceThemeLogicTest {
         assertEquals("13/11/26 14:05", instant.formatMtDateWithOptions("1", "1", utc))
         assertEquals("11/13/26 14:05", instant.formatMtDateWithOptions("1", "2", utc))
     }
+
+    @Test
+    fun theBackgroundColorKeepsWhatIsReadable() {
+        fun light(color: Int) = 0.2126 * (color shr 16 and 0xFF) + 0.7152 * (color shr 8 and 0xFF) + 0.0722 * (color and 0xFF)
+        for (color in intArrayOf(0xFF2196F3.toInt(), 0xFFF44336.toInt(), 0xFFFFEB3B.toInt(), 0xFF9E9E9E.toInt(), 0xFF000000.toInt(), 0xFFFFFFFF.toInt())) {
+            for (isDark in listOf(true, false)) {
+                val plain = OpenManagerPalette.compute(isDark, false, 0xFF123456.toInt())
+                val tinted = plain.withBackground(color)
+                for ((before, after) in listOf(
+                    plain.activePanelBg to tinted.activePanelBg, plain.inactivePanelBg to tinted.inactivePanelBg,
+                    plain.dialogBg to tinted.dialogBg, plain.toolbarBg to tinted.toolbarBg, plain.screenBg to tinted.screenBg
+                )) {
+                    assertEquals(light(before), light(after), if (isDark) 1.5 else 10.5)
+                    assertEquals(0xFF, after ushr 24)
+                }
+                assertEquals(plain.textPrimary, tinted.textPrimary)
+                assertEquals(plain.accentColor, tinted.accentColor)
+            }
+        }
+        // The layouts are drawn for the plain dark theme, and only then they are left as they are.
+        assertTrue(OpenManagerPalette.compute(true, false, 0).isPlainDark)
+        assertFalse(OpenManagerPalette.compute(true, false, 0).withBackground(0xFF2196F3.toInt()).isPlainDark)
+        val blue = OpenManagerPalette.compute(true, false, 0).withBackground(0xFF2196F3.toInt()).activePanelBg
+        assertTrue((blue and 0xFF) > (blue shr 16 and 0xFF) + 20)
+        val black = OpenManagerPalette.compute(true, true, 0)
+        assertEquals(black, black.withBackground(0xFF2196F3.toInt()))
+    }
 }

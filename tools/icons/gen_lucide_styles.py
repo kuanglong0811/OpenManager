@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """OpenManager's icon styles built on Lucide (https://lucide.dev, ISC license, see lucide/LICENSE).
 
-  App icons, style "Linear" (uilucide_*): the side bar and bottom bar icons as Lucide draws them
+  App icons, styles "Linear" and "Linear Full ICON pack" (uilucide_*): the side bar and bottom bar
+      icons, and in the second one those of Settings and the connections too, as Lucide draws them
       (and the ones in DRAWN, drawn here with the same strokes),
       2 dp strokes with round ends on the 24 grid, in white: the app tints them with the theme's
       accent color (side bar) or icon color (bottom bar).
@@ -38,6 +39,22 @@ UI = {
     "bar_back": ["chevron-left"], "bar_forward": ["chevron-right"], "bar_add": ["plus"],
     "bar_swap": ["arrow-left-right"], "bar_home": ["house"], "bar_settings": ["settings-2"],
 }
+
+# The rest of the app for "Linear Full ICON pack" (Settings, connections...): key -> Lucide icon.
+# UiIconStyles.LINES says which glyph of Classic each one stands for.
+FULL = {
+    "clock": ["clock"], "bolt": ["zap"], "image": ["image"], "resize": ["scaling"], "panels": ["columns-2"],
+    "document": ["file-text"], "lock": ["lock"], "palette": ["palette"], "rows": ["rows-3"],
+    "textsize": ["a-large-small"], "web": ["globe"], "shield": ["shield"], "settings": ["settings"],
+    "check": ["check"], "eye": ["eye"], "windows": ["app-window"], "shapes": ["shapes"],
+    "openapk": ["package-open"], "skull": ["skull"], "up": ["arrow-up"], "sort": ["arrow-down-a-z"],
+    "undo": ["undo-2"], "send": ["send"], "shieldcheck": ["shield-check"], "key": ["key-round"],
+    "table": ["table"], "alert": ["triangle-alert", "triangle-exclamation-point"], "code": ["code"],
+    "verified": ["badge-check"], "contrast": ["contrast"], "extract": ["folder-output"], "copy": ["copy"],
+    "telnet": ["terminal"], "ftp": ["folder-sync"], "sftp": ["folder-lock"], "webdav": ["cloud"],
+    "shared": ["folder-user"], "usb": ["usb"],
+}
+UI.update(FULL)
 
 # Drawn here by hand, not from Lucide, with its rules: 2 dp strokes with round ends on the 24 grid.
 DRAWN = {

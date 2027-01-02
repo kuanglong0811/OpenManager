@@ -1,3 +1,138 @@
+# OpenManager v3.8.47: elige la letra de la terminal
+
+### 💻 Terminal (#82)
+- **Elige la letra de la terminal**: en la terminal, menú ⋮ › Preferencias › «Fuente». Puedes dejar la predeterminada, usar la del sistema o escoger tu propio archivo `.ttf` u `.otf`. Las monoespaciadas son las que mejor se ven.
+- **Las letras ya no salen estiradas** en los teléfonos que cambian la letra del sistema por otra que no es monoespaciada, como algunos con ColorOS.
+
+### 🎵 OM Music 1.1.1
+- **Ya abre con el teléfono en chino** o en la región de otro país donde no existe YouTube Music. Antes salía «HTTP 400», también con una VPN. Si YouTube está bloqueado en tu red, la VPN sigue haciendo falta.
+- Después de actualizar OpenManager, actualiza también el plugin en la tienda.
+
+### 🧩 Plugins y temas
+- **En cada tarjeta se ve la versión abajo**, y el nombre sale solo, sin «SHA-256».
+
+# OpenManager v3.8.46: RAR con contraseña, OM Music con gestos e instalación a tu medida
+
+### 🔐 RAR con contraseña
+- **Los RAR con contraseña ya se abren y se extraen**, de RAR 5 y de RAR 4, también en varias partes y con los nombres de los archivos cifrados. Al extraer, la contraseña se pide una sola vez.
+- Si la contraseña no es la correcta, lo dice y deja probar otra.
+- Los RAR 4 de tipo «sólido» con contraseña muestran sus archivos, pero no se pueden extraer. Crear `.rar` no es posible por su licencia: para comprimir con contraseña están 7z y ZIP.
+
+### 🎵 OM Music 1.1.0
+- **Baja el dedo sobre la carátula para volver a tus canciones**, y la música sigue sonando.
+- **Flecha «<» en el inicio** para salir de OM Music y usar el resto de la app sin parar la música.
+- Después de actualizar OpenManager, actualiza también el plugin en la tienda.
+
+### 📦 Instalar APK (#73)
+- **Shizuku y root solo se usan si están activados en Ajustes.** Antes se usaban aunque los apagaras. Al actualizar quedan encendidos los que ya usabas: si no los quieres, apágalos una vez en Ajustes.
+- **Se instala solo para tu usuario**, no también en el perfil de trabajo, el segundo espacio o las apps duplicadas.
+- Con la doble confirmación activada, pregunta también al instalar con Shizuku, root o Dhizuku.
+
+### 💻 Scripts como root
+- **Los `.sh` se ejecutan como root con el Bash de la extensión de Linux.** Antes terminaban con «bash: inaccessible or not found» y el código 127.
+
+### 📁 Más cosas
+- **Análisis de disco:** con root o Shizuku también cuenta `Android/data` y `Android/obb` (#77).
+- **Barra lateral y barra superior:** en Ajustes puedes ocultar las carpetas recientes y el botón Atrás de arriba (#81).
+- **Archivos ocultos:** al copiar, mover o crear algo que empieza por punto, como `.env`, un aviso dice que está oculto; tócalo para mostrarlo.
+- **«Abrir como»:** los botones de abajo ya no se cortan en pantallas pequeñas.
+
+# OpenManager v3.8.45: iconos sin fondo en toda la app, LocalSend más cómodo y tu propia firma
+
+### 📡 LocalSend 1.1.0
+- **Tres botones abajo: Recibir, Enviar y Ajustes**, con cada cosa en su sitio, y el icono de LocalSend.
+- **Enviar tiene seis botones**: archivo, medios, pegar, texto, carpeta y app. Los archivos y carpetas se eligen en el explorador de OpenManager y se pueden ir sumando; una app dividida en partes se envía en un solo `.apks`.
+- **La carpeta donde se guarda se elige navegando**, sin escribir la ruta.
+- Después de actualizar OpenManager, actualiza también el plugin en la tienda.
+
+### 🗜️ Añadir a un ZIP
+- **Ventana de progreso al añadir archivos a un ZIP o un APK**, como al copiar: la barra del archivo, con su nombre, y la del total. También al mover, borrar y renombrar dentro.
+- **«Ocultar» lo deja trabajando en segundo plano**, aunque salgas de la app, y **«Cancelar» deja el ZIP como estaba**. Al terminar dice si ha ido bien o qué ha fallado.
+
+### 📁 Tamaño de las carpetas seleccionadas
+- Al seleccionar carpetas se ve **lo que ocupan de verdad**, tanto en la barra de arriba como en el menú. Antes decía «0 B».
+
+### 📦 Instalar y abrir archivos
+- **Mantén pulsado «Instalar» para elegir con qué instalador**, solo por esa vez: el del sistema, Shizuku, root, Dhizuku u otra app (#69).
+- Abrir un archivo desde otra app ya no acaba en «Error al abrir la carpeta» cuando esa app no dice de qué tipo es (#70).
+- **Los cómics en EPUB se ven**, con todas sus páginas. Antes salía una página en blanco (#71).
+
+### 👥 Clonar APK (#63)
+- **Se cierran menos apps clonadas.** El nombre nuevo se pone también en el código y en los recursos, no solo en el manifiesto. De 15 apps reales probadas, tres se cerraban al abrir la copia (DuckDuckGo, Nextcloud y Organic Maps) y ahora abren las 15.
+- Es una casilla del diálogo de clonar y viene marcada. Si alguna parte del código no se puede adaptar, se avisa. Las apps que comprueban su propia firma pueden seguir sin funcionar.
+
+### 🔑 Firma de los APK (#67)
+- **Importa tu clave una sola vez**: toca un `.jks`, `.keystore`, `.bks`, `.p12` o `.pfx`, escribe la contraseña y se usará al clonar, editar y firmar. Las contraseñas no se guardan.
+- **La firma que se va a usar se ve al clonar y editar**, y se cambia tocándola. También en Ajustes › «Firma de los APK», donde puedes importar, elegir y quitar claves.
+- **La firma automática ya es siempre la misma.** Antes cambiaba al reiniciar OpenManager y una copia nueva no podía actualizar la anterior. Las copias hechas con versiones anteriores hay que desinstalarlas una vez.
+
+### 🎨 Lineal Full ICON pack
+- **Pack de iconos nuevo: solo el icono, sin fondo ni borde de color.** Cambia los iconos de Ajustes, Conexiones, Añadir almacenamiento, la barra lateral y la barra inferior por iconos de línea a juego.
+- Se elige en Ajustes › «Iconos de la app (barra lateral y botones)». Los demás estilos siguen igual.
+
+### 🧩 Plugins y Temas
+- Se quita «Plugins: 0 ms · Tema: 0 ms» de la cabecera, y junto al nombre de cada plugin o tema pone **SHA-256** en lugar de la versión. La versión sigue en los detalles, al tocarlo.
+
+# OpenManager v3.8.43: LocalSend y dos barras de progreso al copiar
+
+### 📡 LocalSend
+- **Plugin nuevo en la tienda: envía y recibe archivos, carpetas y textos en tu red local**, con [LocalSend](https://localsend.org) en el otro equipo: Android, iPhone, Windows, macOS o Linux. Se instala desde Plugins y Temas › Tienda y necesita Android 7 o posterior.
+- **Mantén pulsado lo que quieras enviar y elige «Enviar con LocalSend»**: sirve con varios archivos y carpetas, con lo que hay dentro de un ZIP y con lo que está en un servidor. El envío sigue aunque salgas de la pantalla.
+- **Recibir viene apagado.** Cuando lo activas, se te pregunta en cada envío antes de guardar nada, también desde la notificación; puedes poner un PIN. Mientras espera apenas gasta batería.
+- Va cifrado y directo de un equipo al otro, sin Internet, cuentas ni servidores. Es compatible con el protocolo de LocalSend, pero no está hecho por LocalSend.
+
+### 🔤 Ordenar (#66)
+- **«Aplicar a» con tres opciones** en «Ordenar y vista»: solo esta carpeta, **esta carpeta y sus subcarpetas**, o todas. Si una subcarpeta tiene su propio orden, se respeta.
+
+### 📂 Copiar y mover
+- **Dos barras al copiar carpetas:** la del archivo que se está copiando, con su nombre, y la del total. También al mover de un almacenamiento a otro.
+- **El aviso al mover carpetas dice lo que se ha movido.** Antes, cuando se movían al instante, decía «0 archivos (0 B)».
+
+# OpenManager v3.8.42: 7z con los nombres cifrados, fotos parecidas y propiedades de varias carpetas
+
+### 🔐 7z con contraseña (#62)
+- **Los 7z con los nombres de archivo cifrados ya se abren:** la app pide la contraseña y muestra su contenido. Antes salía «Seek error».
+- **Los archivos de cualquier 7z cifrado se pueden abrir y ver** sin extraerlo todo, y al extraerlo se pide la contraseña una sola vez.
+- Si la contraseña no es la correcta, el diálogo lo dice y deja probar otra, también con los ZIP.
+
+### 🖼️ Archivos duplicados (#60)
+- **Vista previa:** cada copia lleva su miniatura. Al tocarla se abre a pantalla completa y se pasa de una copia a otra para compararlas.
+- **Modo nuevo «Fotos y vídeos parecidos»:** encuentra la misma imagen con otro tamaño, calidad o formato, y también vídeos. Muestra la resolución y el peso de cada uno. No marca nada por su cuenta: tú eliges qué eliminar.
+
+### 📁 Propiedades (#56)
+- **Propiedades de varios archivos y carpetas a la vez:** cuántos son, cuánto ocupan en total y cuánto ocupa cada uno.
+
+### 🧰 Herramientas
+- **Mantén pulsada una herramienta para quitarla de la lista** del menú «Herramientas» de los archivos, también las que salen en gris. Manteniendo pulsado el título «Herramientas» vuelven todas, con confirmación.
+
+### 🌐 SMB (#45)
+- **Descargas más rápidas desde servidores que trabajan con bloques de 64 KB:** en la prueba con 20 ms de latencia pasan de 11 a 37 MB/s. Con los servidores que aceptan bloques de 1 MB la velocidad es la misma que antes.
+
+# OpenManager v3.8.41: OM Music, un reproductor de YouTube Music, y color de fondo
+
+### 🎵 OM Music (#55)
+- **Plugin nuevo en la tienda: YouTube Music con tu cuenta o sin ella.** Busca canciones, álbumes, artistas y listas, o empieza por la página de inicio. Se instala desde Plugins y Temas › Tienda y necesita Android 7 o posterior.
+- **Selección rápida en columnas de cuatro canciones** que se pasan de lado, con **«Reproducir todo»**; este botón está también en álbumes, artistas y listas. Cuando se acaban tus canciones sigue una radio de otras parecidas; se puede apagar.
+- **Inicio de sesión opcional**, en la página de Google: la selección rápida pasa a ser la tuya y aparecen tus listas, tus álbumes y las canciones que te gustan. La app no ve tu contraseña; la sesión se guarda en el teléfono y solo se envía a YouTube.
+- **Descargas automáticas:** dos veces al día, con Wi-Fi y batería suficiente, y sin notificaciones, deja en el teléfono las canciones que más probablemente pongas y quita las que dejas de escuchar. Eliges el espacio, y vienen apagadas.
+- **Sin conexión:** lo que escuchas entero se queda para volver a oírlo sin gastar datos, y puedes descargar una canción o una lista completa.
+- **Favoritas, listas propias e historial** en el teléfono, junto a la música que ya tienes en él. Letra sincronizada de LRCLIB, cola, temporizador de apagado, velocidad y controles en la notificación.
+- No es oficial. Está basado en [Prism](https://github.com/Yigder/Prism) (GPL-3.0).
+
+### 🎨 Apariencia (#56)
+- **Color de fondo:** en Ajustes, da color a los paneles, el menú lateral y las pantallas con los mismos 20 colores del tema, sin perder contraste. El negro AMOLED sigue negro.
+
+### 📌 Acceso rápido a tus servidores (#61)
+- **Un perfil SSH en la barra lateral:** en Conexiones › ⋮ del perfil › «Acceso rápido». Al tocarlo se abren sus archivos por SFTP en el panel activo, con la sesión de la terminal si está abierta o con los datos guardados. Abrir la app o la barra no conecta con nada.
+
+### 🔙 Atrás con root (#59)
+- **Con acceso root, Atrás sigue subiendo** desde el almacenamiento interno o la SD hasta `/`. Desde la 3.6.0 se paraba ahí y solo subía la fila «..». Sin root no cambia nada.
+
+### 🛠️ Corregido
+- **Instalar OpenManager desde OpenManager con root o Shizuku** ya no parece un cierre inesperado: avisa, termina la instalación y se vuelve a abrir. Antes la app se cerraba al actualizarse y no volvía.
+- Un plugin o un tema (`.omplugin`, `.omtheme`) dentro de un ZIP o en un servidor se abre en la tienda, y no en «Abrir con…».
+- En el aviso de actualización ya no se cortan los botones «Omitir versión» y «Ver en GitHub».
+
 # OpenManager v3.8.40: la app pesa un 11 % menos y opción para el orden de los nombres
 
 ### 📦 Menos peso

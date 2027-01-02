@@ -1093,6 +1093,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Background-free crafted duotone objects without tiles or fake-3D boxes</string>
     <string name="settings_ui_icon_style_opt_4_desc">Clean line icons in the accent color (Lucide, 2 dp strokes)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Slate tiles with colored drawings, copper in the bottom bar</string>
+    <string name="settings_ui_icon_style_opt_6_desc">The Linear icons in the whole app, Settings and connections too: only the icon, with no background or border</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Classic (default)</item>
         <item>3D</item>
@@ -1100,6 +1101,7 @@
         <item>Simple</item>
         <item>Linear</item>
         <item>Satin</item>
+        <item>Linear Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>Default</item>
@@ -2315,6 +2317,10 @@
     <plurals name="om_selected_size_folders">
         <item quantity="one">%1$s + %2$d folder</item>
         <item quantity="other">%1$s + %2$d folders</item>
+    </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
     </plurals>
     <string name="om_selected_stats_format">Selected: %1$d / %2$d</string>
     <string name="om_path_copied">Path copied</string>
@@ -3895,6 +3901,7 @@
     <string name="om_usb_uploading">Copying %1$d of %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Install APKs with</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root or the system)</string>
+    <string name="om_apk_installer_system">System installer</string>
     <string name="om_apk_installer_app_missing_format">%1$s is no longer installed: using the system installer</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">ready</string>
@@ -4126,6 +4133,7 @@
     <string name="om_editor_font_custom">Font file (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Font file</string>
     <string name="om_editor_font_invalid">This file is not a font</string>
+    <string name="om_term_font_not_mono">This font is not monospaced: its letters may look stretched</string>
     <string name="om_editor_line_spacing">Line spacing</string>
     <string name="om_editor_colors">Colors</string>
     <string name="om_editor_colors_from_theme">From the theme</string>
@@ -4218,6 +4226,7 @@
     <string name="om_android_data_picker_refused_format">The system picker gave the folder “%1$s” instead of %2$s: this Android version no longer lets apps without root open it. Use Shizuku (no root needed), or open %2$s in the system Files app to copy what you need to Download.</string>
     <string name="om_android_data_open_system_files">System Files app</string>
     <string name="om_archive_adding_format">Adding %1$d item(s) into %2$s…</string>
+    <string name="om_archive_changing_format">Changing %1$s…</string>
     <string name="om_archive_added_format">%1$d file(s) added into %2$s</string>
     <string name="om_archive_added_apk_message">%1$d file(s) added into %2$s. Its signature no longer matches: sign it to install it.</string>
     <string name="om_archive_add_failed_format">Could not add into %1$s: %2$s</string>

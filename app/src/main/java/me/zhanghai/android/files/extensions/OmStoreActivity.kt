@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.linux.OmLinux
 import me.zhanghai.android.files.linux.OmToolInstallService
 import me.zhanghai.android.files.linux.OmToolUi
@@ -187,11 +188,6 @@ open class OmStoreActivity : AppActivity() {
     private fun buildUi() {
         toolbar = MaterialToolbar(this).apply {
             title = getString(R.string.om_ext_store_title)
-            subtitle = getString(
-                R.string.om_ext_perf_subtitle_format,
-                OmPluginManager.lastLoadDurationMs,
-                OmThemeManager.lastApplyDurationMs
-            )
             setBackgroundColor(palette.toolbarBg)
             setTitleTextColor(palette.textPrimary)
             setSubtitleTextColor(palette.textSecondary)
@@ -519,7 +515,9 @@ open class OmStoreActivity : AppActivity() {
         layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) }
         setImageResource(R.drawable.settings_icon_white_24dp)
         setColorFilter(palette.iconTint)
-        background = GradientDrawable().apply {
+        val style = UiIconStyles.current
+        UiIconStyles.lineIcon(R.drawable.settings_icon_white_24dp, style)?.let { setImageResource(it) }
+        background = if (UiIconStyles.hidesTiles(style)) null else GradientDrawable().apply {
             setColor(palette.screenBg)
             cornerRadius = dp(10).toFloat()
             setStroke(1, palette.dividerLineColor)
@@ -614,7 +612,7 @@ open class OmStoreActivity : AppActivity() {
             setOnClickListener { showPluginDetailDialog(rec, catalogItem) }
         }
         info.addView(TextView(this).apply {
-            text = "${m.name}  v${m.version}"
+            text = m.name
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.textPrimary)
@@ -648,7 +646,7 @@ open class OmStoreActivity : AppActivity() {
             setPadding(0, dp(8), 0, 0)
         }
         meta.addView(TextView(this).apply {
-            text = m.permissions.joinToString(" · ").ifEmpty { getString(R.string.om_ext_no_permissions) }
+            text = "v${m.version} · " + m.permissions.joinToString(" · ").ifEmpty { getString(R.string.om_ext_no_permissions) }
             textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(palette.accentColor)
@@ -742,7 +740,7 @@ open class OmStoreActivity : AppActivity() {
             setOnClickListener { showThemeDetailDialog(rec, catalogItem) }
         }
         info.addView(TextView(this).apply {
-            text = "${m.name}  v${m.version}" + if (isActive) " ✓" else ""
+            text = m.name + if (isActive) " ✓" else ""
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.textPrimary)
@@ -766,7 +764,7 @@ open class OmStoreActivity : AppActivity() {
             setPadding(0, dp(8), 0, 0)
         }
         row.addView(TextView(this).apply {
-            text = getString(R.string.om_ext_theme_icons_format, m.mode, m.icons.size)
+            text = "v${m.version} · " + getString(R.string.om_ext_theme_icons_format, m.mode, m.icons.size)
             textSize = 11.5f
             setTextColor(palette.textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -840,7 +838,7 @@ open class OmStoreActivity : AppActivity() {
                 setOnClickListener { showStoreItemDetailDialog(item, installedPlugin, installedVer) }
             }
             info.addView(TextView(this).apply {
-                text = "${item.name}  v${item.version}"
+                text = item.name
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.textPrimary)
@@ -869,11 +867,10 @@ open class OmStoreActivity : AppActivity() {
                 setPadding(0, dp(10), 0, 0)
             }
             val size = sizeText(item, installedPlugin?.manifest)
-            val verified = if (item.sha256 != null) "SHA-256" else ""
             val metaText = listOfNotNull(
+                "v${item.version}",
                 installedVer?.let { installedText(item, it) },
-                size.ifEmpty { null },
-                verified.ifEmpty { null }
+                size.ifEmpty { null }
             ).joinToString(" · ")
             row.addView(TextView(this).apply {
                 text = metaText

@@ -61,9 +61,11 @@ import me.zhanghai.android.files.file.isImage
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.filelist.OpenFileAsDialogActivity
 import me.zhanghai.android.files.filelist.OpenFileAsDialogFragment
+import me.zhanghai.android.files.provider.archive.ArchivePasswordRequiredException
 import me.zhanghai.android.files.provider.archive.archiveFile
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveWriter
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
+import me.zhanghai.android.files.provider.archive.isAboutPassword
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringBuilder
@@ -138,6 +140,14 @@ fun FileJob.getQuantityString(
     return service.getQuantityString(pluralRes, quantity, *formatArguments)
 }
 
+/** The notification of a job that can be cancelled, and the same in the explorer. */
+internal fun FileJob.postProgress(
+    title: CharSequence, text: CharSequence?, max: Int, progress: Int, indeterminate: Boolean,
+    file: FileJobProgress.FileProgress?
+) {
+    postNotification(title, text, null, null, max, progress, indeterminate, true, file)
+}
+
 private fun FileJob.postNotification(
     title: CharSequence,
     text: CharSequence?,
@@ -146,7 +156,8 @@ private fun FileJob.postNotification(
     max: Int,
     progress: Int,
     indeterminate: Boolean,
-    showCancel: Boolean
+    showCancel: Boolean,
+    file: FileJobProgress.FileProgress? = null
 ) {
     val notification = fileJobNotificationTemplate.createBuilder(service).apply {
         setContentTitle(title)
@@ -168,7 +179,7 @@ private fun FileJob.postNotification(
         }
     }.build()
     service.notificationManager.notify(id, notification)
-    FileJobProgress.update(id, title, text, max, progress, indeterminate, showCancel)
+    FileJobProgress.update(id, title, text, max, progress, indeterminate, showCancel, file)
 }
 
 private const val PROGRESS_INTERVAL_MILLIS = 200L
@@ -438,7 +449,8 @@ private fun FileJob.postTransferSizeNotification(
         max = maxLong.toInt()
         progress = progressLong.toInt()
     }
-    postNotification(title, text, null, null, max, progress, false, true)
+    // With only one, it would say the same twice.
+    postNotification(title, text, null, null, max, progress, false, true, if (fileCount > 1) transferInfo.currentFile else null)
 }
 
 private fun FileJob.postTransferCountNotification(
@@ -487,6 +499,21 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     var transferredSize = 0L
         private set
 
+    private var currentFileName: String? = null
+    private var currentFileSize = 0L
+    private var currentFileTransferred = 0L
+
+    /** The file that is being copied, when it is known. */
+    val currentFile: FileJobProgress.FileProgress?
+        get() = currentFileName?.let { FileJobProgress.FileProgress.of(it, currentFileTransferred, currentFileSize) }
+
+    /** With the size that going through the folder gave: asking for it again would slow down the small ones. */
+    fun startFile(file: Path, size: Long) {
+        currentFileName = file.fileName?.toString()
+        currentFileSize = size
+        currentFileTransferred = 0
+    }
+
     private val notificationThrottle = NotificationThrottle()
     private val speedTracker = TransferSpeedTracker(SystemClock.elapsedRealtime())
 
@@ -532,6 +559,7 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
 
     fun addToTransferredSize(size: Long) {
         transferredSize += size
+        currentFileTransferred += size
     }
 
     fun shouldPostNotification(): Boolean = notificationThrottle.shouldPost()
@@ -552,6 +580,19 @@ private fun FileJob.showUserAction(exception: UserActionRequiredException): Bool
     } catch (e: InterruptedException) {
         throw InterruptedIOException().apply { initCause(e) }
     }
+
+/** An archive whose names are encrypted cannot be scanned without its password. */
+@Throws(IOException::class)
+private fun FileJob.requireArchiveList(source: Path) {
+    while (true) {
+        try {
+            source.readAttributes(BasicFileAttributes::class.java)
+            return
+        } catch (e: ArchivePasswordRequiredException) {
+            if (!showUserAction(e)) throw InterruptedIOException()
+        }
+    }
+}
 
 /**
  * Asks once, before starting, for the SD cards this job changes. Without the permission every
@@ -1058,6 +1099,12 @@ private fun FileJob.extractNatively(source: Path, targetDirectory: Path): Boolea
             true
         }
         result.code == NativeExtractor.CODE_CANCELLED -> throw InterruptedIOException()
+        // Asked here: file by file, as the classic extractor asks, each would be decoded from the
+        // beginning of its block.
+        result.needsPassword && result.format == NativeExtractor.FORMAT_SEVEN_ZIP -> {
+            if (!showUserAction(ArchivePasswordRequiredException(source, lastError))) throw InterruptedIOException()
+            extractNatively(source, targetDirectory)
+        }
         result.shouldFallBack && !mdict -> false
         result.code == NativeExtractor.CODE_NO_SPACE -> throw IOException(
             service.getString(
@@ -1093,11 +1140,18 @@ private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boole
     val target = targetDirectory.resolveForeign(getTargetFileName(source)).toFile()
     if (target.exists()) return false
     val passwords = source.archivePasswords
+    /** Once, and not for each file. */
+    fun retryWithPassword(error: String?): Boolean {
+        if (!showUserAction(ArchivePasswordRequiredException(source, error))) throw InterruptedIOException()
+        return extractInOnePass(source, targetDirectory)
+    }
     val entries = try {
         ArchiveReader.listEntries(archiveFile, passwords)
     } catch (e: ArchiveException) {
+        if (e.isAboutPassword) return retryWithPassword(e.message)
         return false
     }
+    if (passwords.isEmpty() && entries.any { it.isEncrypted }) return retryWithPassword(null)
     if (entries.any { !it.isDirectory && it.type != PosixFileType.REGULAR_FILE }) return false
     val totalFiles = entries.count { !it.isDirectory }.toLong()
     val totalBytes = entries.sumOf { it.size }
@@ -1126,6 +1180,7 @@ private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boole
         postCopyMoveNotification(transferInfo, source, CopyMoveType.EXTRACT)
     }
     var isComplete = false
+    var passwordError: ArchiveException? = null
     try {
         val buffer = ByteArray(256 * 1024)
         val directoryTimes = mutableListOf<Pair<File, Long>>()
@@ -1161,10 +1216,12 @@ private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boole
     } catch (e: InterruptedIOException) {
         throw e
     } catch (e: IOException) {
-        if (BuildConfig.DEBUG) Log.d("OMExtract", "classic because one pass failed ($e): $source")
+        if (e is ArchiveException && e.isAboutPassword) passwordError = e
+        if (BuildConfig.DEBUG) Log.d("OMExtract", "one pass failed ($e): $source")
     } finally {
         if (!isComplete) target.deleteRecursively()
     }
+    passwordError?.let { return retryWithPassword(it.message) }
     if (isComplete && BuildConfig.DEBUG) {
         Log.d("OMExtract", "engine=onepass files=$files bytes=$bytes ms=${SystemClock.elapsedRealtime() - startedMs}")
     }
@@ -1209,6 +1266,9 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
         }
         if (sources.isEmpty()) {
             return
+        }
+        if (isExtract) {
+            for (source in sources) requireArchiveList(source)
         }
         val scanInfo = scan(
             sources, if (isExtract) {
@@ -1271,6 +1331,7 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
                 } else {
                     target.resolveForeign(source.relativize(file))
                 }
+                transferInfo.startFile(file, attributes.size())
                 copy(file, fileInTarget, isExtract, transferInfo, actionAllInfo)
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
@@ -1627,6 +1688,21 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
             }
             throwIfInterrupted()
         }
+        if (sourcesToMove.isEmpty()) {
+            // All of it moved at once: preparing the rest said that 0 files (0 B) had been moved.
+            val title = if (validSources.size == 1) {
+                getString(
+                    R.string.file_job_move_notification_title_one_format, getFileName(validSources.first()), getFileName(targetDirectory)
+                )
+            } else {
+                getQuantityString(
+                    R.plurals.file_job_move_notification_title_multiple_format, validSources.size, validSources.size,
+                    getFileName(targetDirectory)
+                )
+            }
+            FileJobProgress.update(id, title, null, 0, 0, true, false)
+            return
+        }
         val scanInfo = scan(sourcesToMove, R.plurals.file_job_move_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, targetDirectory)
         val actionAllInfo = ActionAllInfo()
@@ -1677,6 +1753,7 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 } catch (e: IOException) {
                     e.printStackTrace()
                 }
+                transferInfo.startFile(file, attributes.size())
                 moveByCopy(file, fileInTarget, transferInfo, actionAllInfo)
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
@@ -2000,7 +2077,7 @@ private fun FileJob.postCopyMoveNotification(
     )
 }
 
-class InstallApkJob(private val file: Path) : FileJob() {
+class InstallApkJob(private val file: Path, private val installerApp: String) : FileJob() {
     override fun run() {
         open(
             file, R.string.file_install_apk_from_background_title_format,
@@ -2012,7 +2089,7 @@ class InstallApkJob(private val file: Path) : FileJob() {
                 // PackageInstaller only supports file URI before N.
                 Uri.fromFile(file.toFile())
             }
-            ApkInstallerApps.createIntent(service, uri, file.fileName.toString())
+            ApkInstallerApps.createIntent(service, uri, file.fileName.toString(), installerApp)
         }
     }
 }

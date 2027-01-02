@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_self_install_notice">O OpenManager fecha para se instalar e abre de novo ao terminar</string>
+</resources>

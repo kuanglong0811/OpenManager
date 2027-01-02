@@ -186,6 +186,10 @@ system_night() {
     log "      (the system did not switch to night=$1: configuration says '${cur:-?}')"
     return 1
 }
+# With its screen off the Android 10 emulator suspends and its adb may never come back (3.8.45
+# run, twice; the same with the 3.8.44 app): the kernel stays awake, the screen still goes off.
+timeout 20 adb shell "su 0 sh -c 'echo om_e2e > /sys/power/wake_lock'" 2>/dev/null || true
+log "      kept awake by: $(timeout 20 adb shell "su 0 cat /sys/power/wake_lock" 2>/dev/null | tr -d '\r')"
 adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE 2>/dev/null || true
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE 2>/dev/null || true
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
@@ -12053,7 +12057,7 @@ adb shell am force-stop $PKG; sleep 1
 adb shell rm -f /sdcard/om_b64_e2e.txt
 rm -f "$OUT/om_b64_e2e.txt"
 
-# 4. Back stops at storage boundary (/sdcard) even when rooted + Rename dialog Paste button
+# 4. Back stops at the storage boundary (/sdcard) without root + Rename dialog Paste button
 adb shell rm -rf /sdcard/om_back_test && adb shell mkdir -p /sdcard/om_back_test/sub
 adb shell "echo test > /sdcard/om_back_test/rename_me.txt"
 adb shell am start -W -n "$MAIN" -a android.intent.action.VIEW \
@@ -12065,7 +12069,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 3
 adb shell input keyevent KEYCODE_BACK; sleep 2
 shot 52d_back_storage_boundary
 if find_text "Download" "om_back_test" >/dev/null && ! find_text "emulated" "system_apex" >/dev/null; then
-    pass "Back stops at storage root (/storage/emulated/0) even when rooted"
+    pass "Back stops at storage root (/storage/emulated/0) without root"
 else
     fail "Back climbed past storage boundary or left explorer"
 fi
@@ -12241,8 +12245,8 @@ adb shell am start -W -n "$MAIN" >/dev/null 2>&1; sleep 3
 demo_bg store; sleep 6
 if st=$(find_text "Store"); then adb shell input tap $st; sleep 3; fi
 store_sizes=""
-# Slow and with overlap: a fling skips cards.
-for i in 1 2 3 4 5 6 7 8 9; do
+# Slow and with overlap: a fling skips cards. Enough for a store that grows.
+for i in $(seq 1 16); do
     find_contains "takes up" >/dev/null || true
     [ "$i" = 3 ] && shot 53d_store_sizes
     store_sizes="$store_sizes

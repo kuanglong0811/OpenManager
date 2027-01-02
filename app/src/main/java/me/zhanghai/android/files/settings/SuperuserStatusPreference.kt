@@ -13,6 +13,7 @@ import android.util.AttributeSet
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.lifecycle.Observer
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
@@ -23,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.util.setImageResourceAtViewSize
 import me.zhanghai.android.files.provider.root.ShizukuManager
 import me.zhanghai.android.files.provider.root.SuperuserDetector
@@ -168,7 +170,7 @@ class SuperuserStatusPreference : Preference {
         ivCornerStatus: ImageView
     ) {
         cardInner.setBackgroundResource(R.drawable.bg_superuser_card_gray)
-        flIconContainer.setBackgroundResource(R.drawable.bg_circle_root_icon_gray)
+        flIconContainer.setIconBackground(R.drawable.bg_circle_root_icon_gray)
         ivIcon.setImageResourceAtViewSize(R.drawable.ic_shield_locked)
         ivIcon.imageTintList = android.content.res.ColorStateList.valueOf(0xFFB0BEC5.toInt())
         ivIcon.clearColorFilter()
@@ -201,7 +203,7 @@ class SuperuserStatusPreference : Preference {
         if (isActive) {
             // GREEN GRADIENT CARD
             cardInner.setBackgroundResource(R.drawable.bg_superuser_card_green)
-            flIconContainer.setBackgroundResource(R.drawable.bg_circle_root_icon_green)
+            flIconContainer.setIconBackground(R.drawable.bg_circle_root_icon_green)
             ivIcon.imageTintList = null
             ivIcon.clearColorFilter()
             ivDfRootMini.imageTintList = null
@@ -284,7 +286,7 @@ class SuperuserStatusPreference : Preference {
         } else {
             // NO ROOT: GRAY GRADIENT CARD
             cardInner.setBackgroundResource(R.drawable.bg_superuser_card_gray)
-            flIconContainer.setBackgroundResource(R.drawable.bg_circle_root_icon_gray)
+            flIconContainer.setIconBackground(R.drawable.bg_circle_root_icon_gray)
             ivDfRootMini.imageTintList = null
             ivDfRootMini.clearColorFilter()
             ivShizukuMini.imageTintList = null
@@ -482,5 +484,10 @@ class SuperuserStatusPreference : Preference {
         }
 
         builder.show()
+    }
+
+    /** The circle behind the root manager's icon, except in the style that shows the icons alone. */
+    private fun View.setIconBackground(@DrawableRes res: Int) {
+        setBackgroundResource(if (UiIconStyles.hidesTiles(UiIconStyles.current)) 0 else res)
     }
 }

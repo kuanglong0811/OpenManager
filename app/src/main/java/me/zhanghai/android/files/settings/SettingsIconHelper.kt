@@ -32,6 +32,7 @@ import androidx.preference.PreferenceScreen
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.filelist.FileSwipeAction
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import java.util.concurrent.ConcurrentHashMap
 
@@ -67,6 +68,9 @@ object SettingsIconHelper {
     private const val COLOR_RED = 0xFFEF4444.toInt()
     private const val COLOR_CYAN = 0xFF06B6D4.toInt()
     private const val COLOR_SLATE = 0xFF64748B.toInt()
+
+    /** The settings whose options show how a style looks: their icons never change with the style. */
+    private val STYLE_KEYS = setOf("key_ui_icon_style", "key_file_icon_style", "key_launcher_icon")
 
     private val vectorStateCache = ConcurrentHashMap<Int, Drawable.ConstantState>()
     private val badgeColorCache = LruCache<Long, SettingsUiLogic.IconBadgeColors>(64)
@@ -114,10 +118,18 @@ object SettingsIconHelper {
         @DrawableRes iconRes: Int,
         @ColorInt semanticColor: Int,
         palette: OpenManagerPalette,
-        preserveOriginalColors: Boolean = false
+        preserveOriginalColors: Boolean = false,
+        isPreview: Boolean = false
     ): Drawable {
         val density = context.resources.displayMetrics.density
         val badgeSizePx = (36f * density).toInt()
+        val uiStyle = UiIconStyles.current
+        if (UiIconStyles.hidesTiles(uiStyle)) {
+            return createBareIcon(
+                context, if (isPreview) null else UiIconStyles.lineIcon(iconRes, uiStyle), iconRes,
+                semanticColor, palette, preserveOriginalColors, badgeSizePx
+            )
+        }
         val insetPx = (8f * density).toInt()
         val cornerPx = 10f * density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
@@ -144,6 +156,32 @@ object SettingsIconHelper {
             val innerPx = badgeSizePx - (insetPx * 2)
             setLayerSize(1, innerPx, innerPx)
             setLayerInset(1, insetPx, insetPx, insetPx, insetPx)
+        }
+    }
+
+    /** The icon alone, with its color, in the middle of the room its tile would take. */
+    private fun createBareIcon(
+        context: Context,
+        @DrawableRes lineRes: Int?,
+        @DrawableRes iconRes: Int,
+        @ColorInt semanticColor: Int,
+        palette: OpenManagerPalette,
+        preserveOriginalColors: Boolean,
+        sizePx: Int
+    ): Drawable {
+        val icon = resolveVectorDrawable(context, lineRes ?: iconRes) ?: GradientDrawable()
+        val wrapped = DrawableCompat.wrap(icon).mutate()
+        if (lineRes == null && preserveOriginalColors) {
+            DrawableCompat.setTintList(wrapped, null)
+        } else {
+            DrawableCompat.setTint(wrapped, getCachedBadgeColors(semanticColor, palette).fgColor)
+        }
+        // A bit larger than on the tile: nothing else gives it weight.
+        val insetPx = (5.5f * context.resources.displayMetrics.density).toInt()
+        return LayerDrawable(arrayOf(wrapped)).apply {
+            val innerPx = sizePx - insetPx * 2
+            setLayerSize(0, innerPx, innerPx)
+            setLayerInset(0, insetPx, insetPx, insetPx, insetPx)
         }
     }
 
@@ -218,6 +256,7 @@ object SettingsIconHelper {
             "key_custom_background_blur" -> IconSpec(R.drawable.visibility_icon_white_24dp, COLOR_CYAN)
             "key_custom_background_restore" -> IconSpec(R.drawable.ic_undo_24dp, COLOR_ORANGE)
             "key_theme_color" -> IconSpec(R.drawable.ic_palette_swatch_24dp, COLOR_PINK)
+            "key_background_color" -> IconSpec(R.drawable.ic_palette_swatch_24dp, COLOR_TEAL)
             "key_material_design_3" -> IconSpec(R.drawable.ic_palette_swatch_24dp, COLOR_VIOLET)
             "key_night_mode" -> IconSpec(R.drawable.ic_night_mode_24dp, COLOR_INDIGO)
             "key_black_night_mode" -> IconSpec(R.drawable.ic_amoled_oled_24dp, COLOR_VIOLET)
@@ -248,6 +287,7 @@ object SettingsIconHelper {
             "key_file_swipe_left_to_right" -> IconSpec(R.drawable.check_icon_control_normal_24dp, COLOR_BLUE)
             "key_file_swipe_right_to_left" -> IconSpec(R.drawable.check_icon_control_normal_24dp, COLOR_PINK)
             "key_enable_input_box_favorites" -> IconSpec(R.drawable.bookmark_icon_white_24dp, COLOR_AMBER)
+            "key_signing_key" -> IconSpec(R.drawable.ic_keystore_key, COLOR_AMBER)
             "key_sort_file_menu" -> IconSpec(R.drawable.sort_icon_control_normal_24dp, COLOR_INDIGO)
             "key_native_extract" -> IconSpec(R.drawable.extract_icon_white_24dp, COLOR_ORANGE)
             "key_native_extract_root" -> IconSpec(R.drawable.ic_perf_bolt_24dp, COLOR_RED)
@@ -271,6 +311,8 @@ object SettingsIconHelper {
 
             // Bookmarks & Bottom Bar
             "key_show_bookmarks_sidebar" -> IconSpec(R.drawable.bookmark_icon_white_24dp, COLOR_BLUE)
+            "key_show_recent_folders_sidebar" -> IconSpec(R.drawable.directory_icon_white_24dp, COLOR_ORANGE)
+            "key_show_top_back_button" -> IconSpec(R.drawable.ic_undo_24dp, COLOR_INDIGO)
             "key_show_dual_app_storage" -> IconSpec(R.drawable.ic_apps_white_24dp, COLOR_TEAL)
             "key_add_bookmarks_top" -> IconSpec(R.drawable.ic_arrow_upward_24dp, COLOR_CYAN)
             "key_bookmark_swipe_aware" -> IconSpec(R.drawable.ic_dual_panels_24dp, COLOR_VIOLET)
@@ -454,6 +496,10 @@ object SettingsIconHelper {
                 ChoiceOptionSpec(
                     R.drawable.uisatin_terminal, COLOR_ORANGE,
                     subtitle = context.getString(R.string.settings_ui_icon_style_opt_5_desc), preserveOriginalColors = true
+                ),
+                ChoiceOptionSpec(
+                    R.drawable.uilucide_settings, COLOR_VIOLET,
+                    subtitle = context.getString(R.string.settings_ui_icon_style_opt_6_desc)
                 )
             )
             "key_launcher_icon" -> listOf(
@@ -664,7 +710,8 @@ object SettingsIconHelper {
                         iconRes = optionSpec.iconRes,
                         semanticColor = optionSpec.color,
                         palette = palette,
-                        preserveOriginalColors = optionSpec.preserveOriginalColors
+                        preserveOriginalColors = optionSpec.preserveOriginalColors,
+                        isPreview = preference.key in STYLE_KEYS
                     )
                 )
             }

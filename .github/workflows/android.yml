@@ -73,16 +73,57 @@ jobs:
           esac
         fi
 
+    # As the MCP one: tools/music/build.sh.
+    - name: Build the music plugin
+      run: |
+        classes=$(dirname "$(find app/build -path '*debugUnitTest*' -name MusicScreen.class | head -1)")
+        sh tools/music/build.sh "${classes%/me/zhanghai/android/files/music}" /tmp/music
+        new=$(sha256sum /tmp/music/code.jar | cut -d' ' -f1)
+        file=app/src/main/java/me/zhanghai/android/files/extensions/OmPluginCode.kt
+        if ! grep -q "MUSIC to \"$new\"" $file; then
+          case "$GITHUB_REF" in
+            refs/heads/feature/*|refs/heads/build/*) sed -i "s/MUSIC to \"[0-9a-f]*\"/MUSIC to \"$new\"/" $file ;;
+            *) echo "::warning::The music plugin of this code is another one than the published: $new" ;;
+          esac
+        fi
+
+    - name: Upload the music plugin
+      uses: actions/upload-artifact@v4
+      with:
+        name: music-code
+        path: /tmp/music/code.jar
+
+    # As the MCP one: tools/localsend/build.sh.
+    - name: Build the LocalSend plugin
+      run: |
+        classes=$(dirname "$(find app/build -path '*debugUnitTest*' -name LocalSendScreen.class | head -1)")
+        sh tools/localsend/build.sh "${classes%/me/zhanghai/android/files/localsend}" /tmp/localsend
+        new=$(sha256sum /tmp/localsend/code.jar | cut -d' ' -f1)
+        file=app/src/main/java/me/zhanghai/android/files/extensions/OmPluginCode.kt
+        if ! grep -q "LOCALSEND to \"$new\"" $file; then
+          case "$GITHUB_REF" in
+            refs/heads/feature/*|refs/heads/build/*) sed -i "s/LOCALSEND to \"[0-9a-f]*\"/LOCALSEND to \"$new\"/" $file ;;
+            *) echo "::warning::The LocalSend plugin of this code is another one than the published: $new" ;;
+          esac
+        fi
+
+    - name: Upload the LocalSend plugin
+      uses: actions/upload-artifact@v4
+      with:
+        name: localsend-code
+        path: /tmp/localsend/code.jar
+
     - name: Build Debug & Release APKs
       run: ./gradlew assembleDebug assembleRelease --stacktrace
 
-    - name: Check that the APKs have what the MCP plugin uses
+    - name: Check that the APKs have what the plugins use
       run: |
         android=$(ls -d "$ANDROID_HOME"/platforms/android-[0-9]* | sort -V | tail -1)/android.jar
-        for apk in app/build/outputs/apk/*/*.apk; do echo "$apk"; python3 tools/mcp/check.py /tmp/mcp/code.jar "$apk" "$android"; done
+        for apk in app/build/outputs/apk/*/*.apk; do for code in /tmp/mcp/code.jar /tmp/music/code.jar /tmp/localsend/code.jar; do echo "$code $apk"; python3 tools/mcp/check.py $code "$apk" "$android" || wrong=1; done; done
+        [ -z "${wrong:-}" ]
         # And what it calls on Android itself, against the oldest one it works on.
         if (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-24" > /dev/null 2>&1; then
-          python3 tools/mcp/check.py /tmp/mcp/code.jar app/build/outputs/apk/release/app-release.apk "$ANDROID_HOME/platforms/android-24/android.jar" --oldest
+          for code in /tmp/mcp/code.jar /tmp/music/code.jar /tmp/localsend/code.jar; do python3 tools/mcp/check.py $code app/build/outputs/apk/release/app-release.apk "$ANDROID_HOME/platforms/android-24/android.jar" --oldest; done
         else
           echo "::warning::Android 7 could not be downloaded, so the plugin was not checked against it"
         fi

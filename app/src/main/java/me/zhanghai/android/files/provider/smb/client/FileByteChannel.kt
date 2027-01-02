@@ -34,7 +34,8 @@ class FileByteChannel(
 // Cancelling reads leads to TransportException: Received response with unknown sequence number
 ) : AbstractFileByteChannel(
     isAppend, shouldCancelRead = false, readSize = maxReadSize.coerceIn(1, BUFFER_SIZE),
-    maxPendingReads = MAX_PENDING_READS
+    // Many servers only take blocks of 64 KB: a fixed number of them left the network idle (#45).
+    maxPendingReads = (MAX_PENDING_READ_BYTES / maxReadSize.coerceIn(1, BUFFER_SIZE)).coerceAtMost(64)
 ) {
     /** The writes that the server hasn't confirmed yet, with their sizes. */
     private val pendingWrites = ArrayDeque<Pair<Future<Int>, Int>>()
@@ -199,7 +200,7 @@ class FileByteChannel(
     }
 
     companion object {
-        private const val MAX_PENDING_READS = 4
+        private const val MAX_PENDING_READ_BYTES = 4 * 1024 * 1024
         private const val MAX_PENDING_WRITE_BYTES = 4 * 1024 * 1024
         private const val WRITE_TIMEOUT_SECONDS = 60L
     }

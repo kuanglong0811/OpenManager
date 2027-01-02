@@ -58,6 +58,40 @@ class RootInstallShellTest {
         assertFalse("the copy is removed", tmp.exists())
     }
 
+    /** Android closes the app in the middle of its own installation, and with it the shell that asked. */
+    @Test
+    fun theAppIsInstalledAndOpenedAgainWhenItsShellIsClosed() {
+        val apk = folder.newFile("om.apk").apply { writeText("apk") }
+        val done = File(folder.root, "done")
+        val opened = File(folder.root, "opened")
+        val bin = folder.newFolder()
+        fun program(name: String, text: String) = File(bin, name).apply { writeText("#!/bin/sh\n$text\n"); setExecutable(true) }
+        program("pm", "sleep 2; echo Success; touch '${done.path}'")
+        program("am", "echo \"$*\" > '${opened.path}'")
+        val work = File(folder.root, "work")
+        val script = ApkInstallHelper.buildSelfInstallScript(apkScript(apk, File(folder.root, "tmp.apk")), work.path, "com.y.om/.Main")
+        val pid = File(folder.root, "pid")
+        val process = ProcessBuilder("setsid", "sh", "-c", "echo \$\$ > '${pid.path}'\n$script").apply {
+            environment()["PATH"] = "${bin.path}:${System.getenv("PATH")}"
+        }.start()
+        Thread.sleep(1000)
+        ProcessBuilder("sh", "-c", "kill -s KILL -- -${pid.readText().trim()}").start().waitFor()
+        process.waitFor()
+        assertFalse(done.exists())
+        for (i in 0 until 100) if (opened.length() == 0L) Thread.sleep(100)
+        assertTrue(done.exists())
+        assertEquals("start -n com.y.om/.Main", opened.readText().trim())
+    }
+
+    @Test
+    fun aFailedInstallOfTheAppKeepsItsReason() {
+        val apk = folder.newFile("om.apk").apply { writeText("apk") }
+        val work = File(folder.root, "work")
+        val script = ApkInstallHelper.buildSelfInstallScript(apkScript(apk, File(folder.root, "tmp.apk")), work.path, "com.y.om/.Main")
+        val answer = answer(script.inSubshell(), "echo 'Failure [INSTALL_FAILED_X]'; exit 1")
+        assertEquals(listOf("Failure [INSTALL_FAILED_X]", "code=1"), answer)
+    }
+
     @Test
     fun splitApksAreReportedAsInstalled() {
         val staging = folder.newFolder("staging")

@@ -115,9 +115,72 @@ class EbookAndMhtmlParserTest {
             assertTrue(parsed.htmlContent.contains("data:image/png;base64,"))
             assertFalse(parsed.htmlContent.contains("alert(1)"))
             assertFalse(parsed.htmlContent.contains("onclick="))
+            assertFalse(parsed.isComic)
             assertTrue(parsed.plainText.contains("Hola mundo desde EPUB."))
         } finally {
             epubFile.delete()
+        }
+    }
+
+    private fun comic(pages: Int, pageBytes: Int, page: (Int) -> String): File {
+        val file = File.createTempFile("om_comic_", ".epub")
+        ZipOutputStream(FileOutputStream(file)).use { zos ->
+            fun put(name: String, bytes: ByteArray) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+            put("META-INF/container.xml", """<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>""".toByteArray())
+            val items = (1..pages).joinToString("") {
+                """<item id="p$it" href="text/p$it.xhtml" media-type="application/xhtml+xml"/>""" +
+                    """<item id="i$it" href="images/page $it.jpg" media-type="image/jpeg"/>"""
+            }
+            val spine = (1..pages).joinToString("") { """<itemref idref="p$it"/>""" }
+            put(
+                "OEBPS/content.opf",
+                "<package><metadata><title>Cómic</title></metadata><manifest>$items</manifest><spine>$spine</spine></package>".toByteArray()
+            )
+            for (i in 1..pages) {
+                put("OEBPS/text/p$i.xhtml", "<html><head><title>$i</title></head><body>${page(i)}</body></html>".toByteArray())
+                put("OEBPS/images/page $i.jpg", ByteArray(pageBytes) { (it * i).toByte() })
+            }
+        }
+        return file
+    }
+
+    @Test
+    fun `a big comic asks for its pictures instead of having them inside the page`() {
+        // 100 pages of 200 KB: inside the page they left it blank (#71).
+        val file = comic(100, 200_000) {
+            """<div style="position:absolute;width:1600px;height:2400px"><svg viewBox="0 0 1600 2400">""" +
+                """<image width="1600" height="2400" xlink:href="../images/page%20$it.jpg"/></svg></div>"""
+        }
+        try {
+            val parsed = DocxDocumentEngine.parse(file, DocxReadingTheme.DAY, "comic.epub").getOrThrow()
+            assertTrue(parsed.isComic)
+            assertEquals(100, parsed.metadata.imageCount)
+            assertFalse(parsed.htmlContent.contains("data:image"))
+            assertFalse(parsed.htmlContent.contains("position:absolute"))
+            val addresses = Regex("<img src=\"([^\"]+)\"").findAll(parsed.htmlContent).map { java.net.URI(it.groupValues[1]) }.toList()
+            assertEquals(100, addresses.size)
+            assertEquals("OEBPS/images/page 1.jpg", EbookParser.pictureEntry(addresses[0].host, addresses[0].path))
+            assertEquals("OEBPS/images/page 100.jpg", EbookParser.pictureEntry(addresses[99].host, addresses[99].path))
+            assertEquals("image/jpeg", EbookParser.pictureMime("OEBPS/images/page 1.jpg"))
+            assertEquals(null, EbookParser.pictureEntry("example.com", "/a.jpg"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `a small comic keeps its pictures inside the page`() {
+        val file = comic(3, 1000) { """<div><img src="../images/page%20$it.jpg"/></div>""" }
+        try {
+            val parsed = DocxDocumentEngine.parse(file, DocxReadingTheme.DAY, "comic.epub").getOrThrow()
+            assertTrue(parsed.isComic)
+            assertEquals(3, Regex("<img src=\"data:image/jpeg;base64,").findAll(parsed.htmlContent).count())
+        } finally {
+            file.delete()
         }
     }
 

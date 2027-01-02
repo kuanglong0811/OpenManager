@@ -27,6 +27,7 @@ import me.zhanghai.android.files.compat.requireViewByIdCompat
 import me.zhanghai.android.files.databinding.ArchivePasswordDialogBinding
 import me.zhanghai.android.files.provider.archive.archiveAddPassword
 import me.zhanghai.android.files.provider.archive.archiveFile
+import me.zhanghai.android.files.provider.archive.archivePasswords
 import me.zhanghai.android.files.ui.AllowSoftInputHackAlertDialogCustomView
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
@@ -67,6 +68,10 @@ class ArchivePasswordDialogFragment : AppCompatDialogFragment() {
                 binding = ArchivePasswordDialogBinding.inflate(context.layoutInflater)
                 binding.passwordEdit.hideTextInputLayoutErrorOnTextChange(binding.passwordLayout)
                 binding.passwordEdit.setOnEditorConfirmActionListener { onOk() }
+                // Asking again means that the ones typed before do not open it.
+                if (savedInstanceState == null && args.path.archivePasswords.isNotEmpty()) {
+                    binding.passwordLayout.error = getString(R.string.om_dec_wrong_password)
+                }
                 if (savedInstanceState != null) {
                     val state = savedInstanceState.getState<State>()
                     binding.root.restoreHierarchyState(state.hierarchyState)

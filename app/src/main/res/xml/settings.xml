@@ -159,6 +159,13 @@
             android:summary="@string/settings_theme_color_summary"
             app:iconSpaceReserved="true" />
 
+        <me.zhanghai.android.files.theme.custom.BackgroundColorPreference
+            android:key="@string/pref_key_background_color"
+            android:title="@string/settings_background_color_title"
+            android:defaultValue="@string/pref_default_value_theme_color"
+            android:summary="@string/settings_background_color_summary"
+            app:iconSpaceReserved="true" />
+
         <SwitchPreferenceCompat
             android:key="@string/pref_key_material_design_3"
             android:title="@string/settings_material_design_3_title"
@@ -442,6 +449,11 @@
             android:summary="@string/settings_sort_file_menu_summary"
             app:iconSpaceReserved="true" />
 
+        <Preference
+            android:key="@string/pref_key_signing_key"
+            android:title="@string/om_sign_key_title"
+            app:iconSpaceReserved="true" />
+
         <me.zhanghai.android.files.settings.StoragesPreference
             android:title="@string/settings_storages_title"
             android:summary="@string/settings_storages_summary_empty"
@@ -699,6 +711,20 @@
             android:title="@string/settings_show_bookmarks_sidebar_title"
             android:summary="@string/settings_show_bookmarks_sidebar_summary"
             android:defaultValue="@bool/pref_default_value_show_bookmarks_sidebar"
+            app:iconSpaceReserved="true" />
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_show_recent_folders_sidebar"
+            android:title="@string/settings_show_recent_folders_sidebar_title"
+            android:summary="@string/settings_show_recent_folders_sidebar_summary"
+            android:defaultValue="@bool/pref_default_value_show_recent_folders_sidebar"
+            app:iconSpaceReserved="true" />
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_show_top_back_button"
+            android:title="@string/settings_show_top_back_button_title"
+            android:summary="@string/settings_show_top_back_button_summary"
+            android:defaultValue="@bool/pref_default_value_show_top_back_button"
             app:iconSpaceReserved="true" />
 
         <SwitchPreferenceCompat

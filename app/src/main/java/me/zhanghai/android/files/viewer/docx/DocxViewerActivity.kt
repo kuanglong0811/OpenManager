@@ -80,6 +80,9 @@ class DocxViewerActivity : AppActivity() {
     private var localFile: File? = null
     private var externalUri: Uri? = null
 
+    private val pictureLock = Any()
+    private var pictureZip: java.util.zip.ZipFile? = null
+
     private var fileName: String = "document.docx"
     private var fileSize: Long = 0L
     private var filePathString: String = ""
@@ -216,6 +219,21 @@ class DocxViewerActivity : AppActivity() {
                     return true
                 }
 
+                /** The pictures of a book with too many of them to be inside the page (#71). */
+                override fun shouldInterceptRequest(
+                    view: WebView, request: WebResourceRequest
+                ): android.webkit.WebResourceResponse? {
+                    val name = EbookParser.pictureEntry(request.url.host, request.url.path) ?: return null
+                    val input = try {
+                        openPicture(name)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    return android.webkit.WebResourceResponse(
+                        EbookParser.pictureMime(name), null, input ?: java.io.ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
                     if (me.zhanghai.android.files.BuildConfig.DEBUG) {
@@ -240,6 +258,13 @@ class DocxViewerActivity : AppActivity() {
                 }
             }
         }
+    }
+
+    /** Called from a thread of the WebView. */
+    private fun openPicture(name: String): java.io.InputStream? = synchronized(pictureLock) {
+        if (isDestroyed) return null
+        val zip = pictureZip ?: java.util.zip.ZipFile(localFile ?: return null).also { pictureZip = it }
+        zip.getEntry(name)?.let { zip.getInputStream(it) }
     }
 
     private fun setupSearchBar() {
@@ -360,11 +385,15 @@ class DocxViewerActivity : AppActivity() {
         binding.toolbar.title = doc.metadata.fileName
 
         val formattedWords = String.format("%,d", doc.metadata.wordCount)
-        binding.toolbar.subtitle = getString(
-            R.string.docx_subtitle_format,
-            formattedWords,
-            doc.metadata.readingTimeMinutes
-        )
+        binding.toolbar.subtitle = if (doc.isComic) {
+            "${getString(R.string.docx_info_images)}: ${doc.metadata.imageCount}"
+        } else {
+            getString(
+                R.string.docx_subtitle_format,
+                formattedWords,
+                doc.metadata.readingTimeMinutes
+            )
+        }
 
         binding.rootView.setBackgroundColor(currentTheme.backgroundColor)
         binding.webView.setBackgroundColor(currentTheme.backgroundColor)
@@ -900,6 +929,10 @@ class DocxViewerActivity : AppActivity() {
             destroy()
         }
         super.onDestroy()
+        synchronized(pictureLock) {
+            runCatching { pictureZip?.close() }
+            pictureZip = null
+        }
         tempFile?.delete()
         tempFile = null
     }

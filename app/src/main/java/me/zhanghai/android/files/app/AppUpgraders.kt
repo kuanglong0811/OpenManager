@@ -642,3 +642,24 @@ internal fun upgradeAppTo3_6_11() {
     if (defaultSharedPreferences.contains(rightKey)) return
     defaultSharedPreferences.edit { putString(rightKey, shared) }
 }
+
+/**
+ * Until now an APK was installed with Shizuku or root, if there were, also with both turned off in
+ * Settings. Since 3.8.46 off means off (#73): what was being used is turned on, so that nobody has
+ * to start confirming what was installed without asking.
+ */
+internal fun upgradeAppTo3_8_46() {
+    val shizukuKey = application.getString(R.string.pref_key_use_shizuku_install)
+    val rootKey = application.getString(R.string.pref_key_use_root_install)
+    val (usesShizuku, usesRoot) = installersInUse(
+        defaultSharedPreferences.getBoolean(shizukuKey, false), defaultSharedPreferences.getBoolean(rootKey, false)
+    )
+    defaultSharedPreferences.edit {
+        putBoolean(shizukuKey, usesShizuku)
+        putBoolean(rootKey, usesRoot)
+    }
+}
+
+/** Only root was the one way to put it before Shizuku; with any other choice, both were used. */
+internal fun installersInUse(prefersShizuku: Boolean, prefersRoot: Boolean): Pair<Boolean, Boolean> =
+    if (prefersRoot && !prefersShizuku) false to true else true to true

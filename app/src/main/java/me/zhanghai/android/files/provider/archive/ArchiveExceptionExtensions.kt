@@ -17,14 +17,18 @@ import java.io.InterruptedIOException
 // See also libarchive/archive_platform.h .
 private const val ARCHIVE_ERRNO_MISC = -1
 
+/** It needs a password, or it is not that one. */
+internal val ArchiveException.isAboutPassword: Boolean
+    get() = code == ARCHIVE_ERRNO_MISC && (
+        message == "Incorrect passphrase" || message == "Passphrase required for this entry"
+    )
+
 fun ArchiveException.toFileSystemOrInterruptedIOException(file: Path): IOException =
     when {
         // See also ReadArchive.toArchiveException .
         code == OsConstants.EINTR -> InterruptedIOException(message)
         // See also libarchive/archive_read_support_format_zip.c .
-        code == ARCHIVE_ERRNO_MISC && (
-            message == "Incorrect passphrase" || message == "Passphrase required for this entry"
-        ) -> ArchivePasswordRequiredException(file, message)
+        isAboutPassword -> ArchivePasswordRequiredException(file, message)
         else -> FileSystemException(file.toString(), null, message)
     }.apply { initCause(this@toFileSystemOrInterruptedIOException) }
 

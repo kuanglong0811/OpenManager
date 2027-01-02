@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="om_ext_store_title">插件与主题</string>
-    <string name="om_ext_perf_subtitle_format">插件: %1$d ms · 主题: %2$d ms</string>
     <string name="om_ext_tab_installed">已安装</string>
     <string name="om_ext_tab_store">商店</string>
     <string name="om_ext_tab_repos">仓库</string>

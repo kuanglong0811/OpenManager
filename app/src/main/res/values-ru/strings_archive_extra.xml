@@ -22,4 +22,5 @@
     </string-array>
     <string name="om_archive_split_size_error">Введите размер от 64 КБ до 1 ТБ</string>
     <string name="om_archive_split_too_many_format">Потребуется томов больше, чем %1$d: выберите больший размер тома</string>
+    <string name="om_archive_7z_encrypted_remote">Этот 7z зашифрован, его можно открыть только из памяти телефона. Сначала скопируйте его на телефон.</string>
 </resources>

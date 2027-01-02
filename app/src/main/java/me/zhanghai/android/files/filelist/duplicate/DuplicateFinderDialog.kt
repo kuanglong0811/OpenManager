@@ -6,12 +6,14 @@
 package me.zhanghai.android.files.filelist.duplicate
 
 import android.app.Dialog
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -23,12 +25,29 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
+import coil.load
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java8.nio.file.Paths
 import kotlinx.coroutines.launch
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.clipboardManager
+import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.createFallbackFileItem
+import me.zhanghai.android.files.file.guessFromPath
+import me.zhanghai.android.files.file.iconRes
+import me.zhanghai.android.files.file.isApk
+import me.zhanghai.android.files.file.isAudio
+import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.file.isText
+import me.zhanghai.android.files.file.isVideo
+import me.zhanghai.android.files.file.isViewableImage
+import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.util.copyText
+import me.zhanghai.android.files.util.extraPath
+import me.zhanghai.android.files.util.startActivitySafe
+import me.zhanghai.android.files.viewer.image.ImageViewerActivity
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -44,6 +63,7 @@ class DuplicateFinderDialog : DialogFragment() {
     private lateinit var layoutResults: View
 
     private lateinit var tvSetupPath: TextView
+    private lateinit var rgKind: RadioGroup
     private lateinit var switchRecursive: SwitchCompat
     private lateinit var rgMinSize: RadioGroup
     private lateinit var editExtensionFilter: EditText
@@ -98,6 +118,12 @@ class DuplicateFinderDialog : DialogFragment() {
         btnDeleteDuplicates = view.findViewById(R.id.btnDeleteDuplicates)
 
         tvSetupPath.text = targetDirectoryPath
+
+        rgKind = view.findViewById(R.id.rgKind)
+        val layoutExtension = view.findViewById<View>(R.id.layoutExtension)
+        rgKind.setOnCheckedChangeListener { _, checkedId ->
+            layoutExtension.visibility = if (checkedId == R.id.rbKindSimilar) View.GONE else View.VISIBLE
+        }
 
         btnStartScan.setOnClickListener {
             startScan()
@@ -164,18 +190,27 @@ class DuplicateFinderDialog : DialogFragment() {
         layoutScanning.visibility = View.VISIBLE
         layoutResults.visibility = View.GONE
 
+        val isSimilar = rgKind.checkedRadioButtonId == R.id.rbKindSimilar
+
+        fun showProgress(textRes: Int, first: Int, second: Int) {
+            lifecycleScope.launch {
+                if (isAdded) tvScanningProgress.text = getString(textRes, first, second)
+            }
+        }
+
         lifecycleScope.launch {
-            val result = DuplicateFinderEngine.scanDuplicates(
-                rootDir = rootDir,
-                recursive = recursive,
-                minSizeBytes = minSizeBytes,
-                extensionFilter = filter.ifEmpty { null }
-            ) { scanned, duplicates ->
-                lifecycleScope.launch {
-                    if (isAdded) {
-                        tvScanningProgress.text = getString(R.string.om_dup_progress, scanned, duplicates)
-                    }
+            val result = if (isSimilar) {
+                SimilarMediaFinder.find(rootDir, recursive, minSizeBytes) { done, total ->
+                    // Each one posts to the main thread: not for every picture.
+                    if (done % 10 == 0 || done == total) showProgress(R.string.om_dup_similar_progress, done, total)
                 }
+            } else {
+                DuplicateFinderEngine.scanDuplicates(
+                    rootDir = rootDir,
+                    recursive = recursive,
+                    minSizeBytes = minSizeBytes,
+                    extensionFilter = filter.ifEmpty { null }
+                ) { scanned, duplicates -> showProgress(R.string.om_dup_progress, scanned, duplicates) }
             }
 
             scanResult = result
@@ -183,17 +218,22 @@ class DuplicateFinderDialog : DialogFragment() {
             layoutResults.visibility = View.VISIBLE
 
             if (result.groups.isEmpty()) {
-                tvResultsSummary.text = getString(R.string.om_dup_none_found)
+                tvResultsSummary.text =
+                    getString(if (isSimilar) R.string.om_dup_similar_none else R.string.om_dup_none_found)
                 tvResultsSub.text = getString(R.string.om_dup_none_sub_format, result.totalFilesScanned)
                 btnDeleteDuplicates.isEnabled = false
                 btnDeleteDuplicates.alpha = 0.5f
             } else {
-                tvResultsSummary.text = getString(R.string.om_dup_found_summary_format, result.totalDuplicateFilesCount, result.formattedTotalWastedBytes)
-                tvResultsSub.text = getString(R.string.om_dup_found_sub)
+                tvResultsSummary.text = getString(
+                    if (isSimilar) R.string.om_dup_similar_found_format else R.string.om_dup_found_summary_format,
+                    result.totalDuplicateFilesCount, result.formattedTotalWastedBytes
+                )
+                tvResultsSub.text =
+                    getString(if (isSimilar) R.string.om_dup_similar_found_sub else R.string.om_dup_found_sub)
                 btnDeleteDuplicates.isEnabled = true
                 btnDeleteDuplicates.alpha = 1.0f
 
-                adapter = DuplicateRecyclerAdapter(result.groups) {
+                adapter = DuplicateRecyclerAdapter(result.groups, ::preview) {
                     updateDeleteButtonLabel()
                 }
                 recyclerDuplicates.layoutManager = LinearLayoutManager(requireContext())
@@ -201,6 +241,23 @@ class DuplicateFinderDialog : DialogFragment() {
                 updateDeleteButtonLabel()
             }
         }
+    }
+
+    /** The pictures of the group one after another, to compare them; anything else in its viewer. */
+    private fun preview(item: DuplicateFileItem, group: DuplicateGroup) {
+        val path = Paths.get(item.path)
+        if (!MimeType.guessFromPath(item.path).isViewableImage) {
+            val file = path.createFallbackFileItem(item.file) ?: return
+            (activity as? FileListActivity)?.activeFragment?.openFile(file)
+            return
+        }
+        val paths = group.files.map { it.path }.filter { MimeType.guessFromPath(it).isViewableImage }
+        startActivitySafe(
+            Intent(requireContext(), ImageViewerActivity::class.java).apply {
+                extraPath = path
+                ImageViewerActivity.putExtras(this, paths.map { Paths.get(it) }, paths.indexOf(item.path))
+            }
+        )
     }
 
     private fun updateDeleteButtonLabel() {
@@ -267,6 +324,7 @@ private sealed class DuplicateRecyclerItem {
 
 private class DuplicateRecyclerAdapter(
     private val groups: List<DuplicateGroup>,
+    private val onPreview: (DuplicateFileItem, DuplicateGroup) -> Unit,
     private val onSelectionChanged: () -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -309,14 +367,27 @@ private class DuplicateRecyclerAdapter(
         when (val item = items[position]) {
             is DuplicateRecyclerItem.Header -> {
                 val vh = holder as HeaderViewHolder
-                vh.tvTitle.text = vh.itemView.context.getString(R.string.om_dup_group_title, item.index, item.group.totalCopies, item.group.formattedWastedBytes)
-                vh.tvWasted.text = vh.itemView.context.getString(R.string.om_dup_size_each, formatBytes(item.group.sizePerFile))
+                val context = vh.itemView.context
+                vh.tvTitle.text = context.getString(
+                    if (item.group.isSimilar) R.string.om_dup_similar_group_title else R.string.om_dup_group_title,
+                    item.index, item.group.totalCopies, item.group.formattedWastedBytes
+                )
+                vh.tvWasted.text = if (item.group.isSimilar) {
+                    null
+                } else {
+                    context.getString(R.string.om_dup_size_each, formatBytes(item.group.sizePerFile))
+                }
             }
             is DuplicateRecyclerItem.FileRow -> {
                 val vh = holder as FileViewHolder
                 vh.tvName.text = item.item.name
                 vh.tvPath.text = item.item.path
-                vh.tvDate.text = dateFormat.format(Date(item.item.lastModified))
+                vh.tvDate.text = listOfNotNull(
+                    dateFormat.format(Date(item.item.lastModified)),
+                    item.item.formattedSize.takeIf { item.group.isSimilar },
+                    item.item.resolution
+                ).joinToString("\n")
+                bindPreview(vh, item)
                 vh.cbMark.setOnCheckedChangeListener(null)
                 vh.cbMark.isChecked = item.item.isMarkedForDeletion
                 vh.cbMark.setOnCheckedChangeListener { _, isChecked ->
@@ -335,6 +406,37 @@ private class DuplicateRecyclerAdapter(
         }
     }
 
+    private fun bindPreview(holder: FileViewHolder, row: DuplicateRecyclerItem.FileRow) {
+        val type = MimeType.guessFromPath(row.item.path)
+        holder.ivPreview.apply {
+            dispose()
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            val icon = type.iconRes
+            val file = if (type.isViewableImage || type.isVideo || type.isApk || type.isPdf) {
+                Paths.get(row.item.path).createFallbackFileItem(row.item.file)
+            } else {
+                null
+            }
+            if (file != null) {
+                load(file.path to file.attributes) {
+                    placeholder(icon)
+                    error(icon)
+                    listener(onSuccess = { _, _ -> scaleType = ImageView.ScaleType.CENTER_CROP })
+                }
+            } else {
+                setImageResource(icon)
+            }
+            val canPreview =
+                type.isViewableImage || type.isVideo || type.isAudio || type.isPdf || type.isText
+            setOnClickListener(if (canPreview) View.OnClickListener { onPreview(row.item, row.group) } else null)
+            isClickable = canPreview
+        }
+    }
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        (holder as? FileViewHolder)?.ivPreview?.dispose()
+    }
+
     private class HeaderViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvTitle: TextView = view.findViewById(R.id.tvGroupTitle)
         val tvWasted: TextView = view.findViewById(R.id.tvGroupWasted)
@@ -342,6 +444,7 @@ private class DuplicateRecyclerAdapter(
 
     private class FileViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val cbMark: CheckBox = view.findViewById(R.id.cbMarkDelete)
+        val ivPreview: ImageView = view.findViewById(R.id.ivPreview)
         val tvName: TextView = view.findViewById(R.id.tvFileName)
         val tvPath: TextView = view.findViewById(R.id.tvFilePath)
         val tvDate: TextView = view.findViewById(R.id.tvFileDate)

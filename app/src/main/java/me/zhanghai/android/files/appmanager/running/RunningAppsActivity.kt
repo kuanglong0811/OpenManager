@@ -175,6 +175,7 @@ class RunningAppsActivity : AppActivity() {
         AppSettings.NIGHT_MODE.observe(this) { applyVisualTheme() }
         AppSettings.BLACK_NIGHT_MODE.observe(this) { applyVisualTheme() }
         AppSettings.THEME_COLOR.observe(this) { applyVisualTheme() }
+        AppSettings.BACKGROUND_COLOR.observe(this) { applyVisualTheme() }
         AppSettings.MATERIAL_DESIGN_3.observe(this) { applyVisualTheme() }
     }
 

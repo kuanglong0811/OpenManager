@@ -309,6 +309,13 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
             listener.viewApk(file)
         }
 
+        btnInstall.setOnLongClickListener {
+            val capturedListener = listener
+            dialog.dismissSafely()
+            capturedListener.chooseInstaller(file)
+            true
+        }
+
         btnInstall.setOnClickListener {
             val hostActivity = activity as? FragmentActivity
             val capturedListener = listener
@@ -862,6 +869,12 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
             installedVersionCode != null && apkVersionCode < installedVersionCode
 
         fun installApkWithShizuku(hostActivity: FragmentActivity, file: FileItem) {
+            ApkInstallHelper.confirmInstall(hostActivity, file.name, ApkInstallHelper.Installer.SHIZUKU) {
+                installApkWithShizukuNow(hostActivity, file)
+            }
+        }
+
+        private fun installApkWithShizukuNow(hostActivity: FragmentActivity, file: FileItem) {
             hostActivity.runWithProgressDialog(
                 title = hostActivity.getString(R.string.om_apk_shizuku_installing_title),
                 initialMessage = hostActivity.getString(R.string.om_apk_shizuku_installing_msg)
@@ -891,6 +904,7 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
     interface Listener {
         fun installApk(file: FileItem)
         fun installApkWithRoot(file: FileItem)
+        fun chooseInstaller(file: FileItem)
         fun uninstallAndInstallApk(packageName: String, file: FileItem)
         fun viewApk(file: FileItem)
     }

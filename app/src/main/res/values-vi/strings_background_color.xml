@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_background_color_title">Màu nền</string>
+    <string name="settings_background_color_summary">Tô màu cho các bảng, menu bên và màn hình mà vẫn giữ độ sáng. Màu đen (AMOLED) vẫn là đen.</string>
+</resources>

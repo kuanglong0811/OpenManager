@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_quick_access">快速访问</string>
+    <string name="om_quick_access_added">已将 %1$s 添加到侧边栏</string>
+    <string name="om_quick_access_removed">已从侧边栏移除 %1$s</string>
+    <string name="om_quick_access_remove">从快速访问中移除</string>
+</resources>

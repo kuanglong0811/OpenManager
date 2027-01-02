@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.widget.Toast
+import me.zhanghai.android.files.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -57,6 +59,16 @@ object RemoteProfileStore {
 
     fun get(context: Context, id: String): RemoteProfile? = list(context).firstOrNull { it.id == id }
 
+    /**
+     * The SSH profiles of the side bar, by name. Without their secrets, which need the Keystore:
+     * the side bar only shows them, and [get] reads the one that is opened.
+     */
+    fun quickAccess(context: Context): List<RemoteProfile> =
+        (cache ?: loadPublic(prefs(context)))
+            .filter { it.isInQuickAccess && it.protocol == RemoteProtocol.SSH }
+            .map { it.copy(password = null, privateKey = null, keyPassphrase = null, lastUsedMillis = 0L) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
+
     fun save(context: Context, profile: RemoteProfile) {
         synchronized(lock) {
             val current = list(context).toMutableList()
@@ -79,14 +91,17 @@ object RemoteProfileStore {
         save(context, profile.copy(lastUsedMillis = System.currentTimeMillis()))
     }
 
+    /** Puts the profile in the side bar of the explorer or takes it out, and says so. */
+    fun setQuickAccess(context: Context, id: String, isInQuickAccess: Boolean) {
+        val profile = get(context, id) ?: return
+        save(context, profile.copy(isInQuickAccess = isInQuickAccess))
+        val message = if (isInQuickAccess) R.string.om_quick_access_added else R.string.om_quick_access_removed
+        Toast.makeText(context, context.getString(message, profile.displayName), Toast.LENGTH_SHORT).show()
+    }
+
     private fun load(context: Context): List<RemoteProfile> {
         val prefs = prefs(context)
-        val raw = prefs.getString(KEY_PROFILES, null) ?: return emptyList()
-        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        return (0 until array.length()).mapNotNull { index ->
-            val json = array.optJSONObject(index) ?: return@mapNotNull null
-            val profile = runCatching { RemoteProfile.fromPublicJson(json) }.getOrNull()
-                ?: return@mapNotNull null
+        return loadPublic(prefs).map { profile ->
             val secrets = prefs.getString(SECRET_PREFIX + profile.id, null)
                 ?.let { SecretCipher.decrypt(it) }
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -99,6 +114,14 @@ object RemoteProfileStore {
                     keyPassphrase = secrets.optString("keyPassphrase").ifEmpty { null }
                 )
             }
+        }
+    }
+
+    private fun loadPublic(prefs: SharedPreferences): List<RemoteProfile> {
+        val raw = prefs.getString(KEY_PROFILES, null) ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { runCatching { RemoteProfile.fromPublicJson(it) }.getOrNull() }
         }
     }
 

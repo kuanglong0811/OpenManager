@@ -264,6 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Ícones duotone trabalhados sem fundo nem blocos pseudo-3D</string>
     <string name="settings_ui_icon_style_opt_4_desc">Ícones de linha limpos na cor de destaque (Lucide, traço de 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Peças de ardósia com desenhos coloridos, cobre na barra inferior</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Os ícones lineares no app inteiro, também em Configurações e Conexões: só o ícone, sem fundo nem borda</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Clássico (padrão)</item>
         <item>3D</item>
@@ -271,6 +272,7 @@
         <item>Simples</item>
         <item>Linear</item>
         <item>Acetinado</item>
+        <item>Linear Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>Padrão</item>
@@ -1415,6 +1417,10 @@
     <plurals name="om_selected_size_folders">
         <item quantity="one">%1$s + %2$d pasta</item>
         <item quantity="other">%1$s + %2$d pastas</item>
+    </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="one">%1$d pasta</item>
+        <item quantity="other">%1$d pastas</item>
     </plurals>
     <string name="om_selected_stats_format">Selecionados: %1$d / %2$d</string>
     <string name="om_path_copied">Caminho copiado</string>
@@ -2971,6 +2977,7 @@
     <string name="om_usb_uploading">Copiando %1$d de %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Instalar APKs com</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root ou o sistema)</string>
+    <string name="om_apk_installer_system">Instalador do sistema</string>
     <string name="om_apk_installer_app_missing_format">%1$s não está mais instalado: usando o instalador do sistema</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">pronto</string>

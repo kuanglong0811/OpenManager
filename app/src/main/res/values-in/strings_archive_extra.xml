@@ -22,4 +22,5 @@
     </string-array>
     <string name="om_archive_split_size_error">Masukkan ukuran dari 64 KB hingga 1 TB</string>
     <string name="om_archive_split_too_many_format">Perlu lebih dari %1$d volume: pilih ukuran volume yang lebih besar</string>
+    <string name="om_archive_7z_encrypted_remote">7z ini terenkripsi dan hanya dapat dibuka dari penyimpanan ponsel. Salin dulu ke ponsel.</string>
 </resources>

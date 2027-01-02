@@ -25,6 +25,7 @@ import me.zhanghai.android.files.compat.pathCompat
 import me.zhanghai.android.files.compat.uuidCompat
 import me.zhanghai.android.files.databinding.DialogAddStorageBinding
 import me.zhanghai.android.files.databinding.ItemAddStorageChoiceBinding
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.finish
 import me.zhanghai.android.files.util.isMounted
@@ -44,6 +45,12 @@ class AddStorageDialogFragment : AppCompatDialogFragment() {
         binding.btnCloseDialog.setOnClickListener {
             dialog.dismiss()
             finish()
+        }
+
+        val style = UiIconStyles.current
+        if (UiIconStyles.hidesTiles(style)) {
+            binding.ivHeaderFrame.background = null
+            UiIconStyles.lineIcon(R.drawable.add_icon_white_24dp, style)?.let { binding.ivHeaderIcon.setImageResource(it) }
         }
 
         val items = mutableListOf<AddStorageOption>()
@@ -202,7 +209,9 @@ class AddStorageDialogFragment : AppCompatDialogFragment() {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val item = items[position]
-            holder.binding.ivItemIcon.setImageResource(item.iconRes)
+            val style = UiIconStyles.current
+            if (UiIconStyles.hidesTiles(style)) holder.binding.ivIconFrame.background = null
+            holder.binding.ivItemIcon.setImageResource(UiIconStyles.lineIcon(item.iconRes, style) ?: item.iconRes)
             holder.binding.ivItemIcon.imageTintList = ColorStateList.valueOf(item.iconTint)
             holder.binding.tvItemTitle.text = item.title
             holder.binding.tvItemSubtitle.text = item.subtitle

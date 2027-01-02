@@ -52,6 +52,9 @@ class FolderStats(
     /** What is known of [path] now, even if it is being measured again. */
     fun get(path: String): Stats? = entries[path]?.stats
 
+    /** Whether [get] has the last word on [path]: nothing in it is left to be measured. */
+    fun isMeasured(path: String): Boolean = entries[path]?.isStale == false
+
     /**
      * Measures [path], last changed at [modified], unless it is known; [onChanged] is called when
      * [get] has something new. [owner] is who to [cancel] it for.
@@ -103,8 +106,9 @@ class FolderStats(
         val items = measurer.countItems(path)
         mainExecutor.execute {
             if (job.isCancelled) return@execute
-            // The size from before stays while it is measured again. This entry is not final.
-            store(path, Stats(items, entries[path]?.stats?.bytes), job, isStale = true)
+            // The size from before stays while it is measured again. This entry is not final, unless
+            // the folder cannot be read.
+            store(path, Stats(items, entries[path]?.stats?.bytes), job, isStale = items != null)
             if (items == null) finish(path, job) else sizeExecutor.execute { measure(path, items, job) }
         }
     }

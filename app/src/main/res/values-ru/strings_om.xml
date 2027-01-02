@@ -264,6 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Проработанные дуотон-иконки без фона и псевдо-3D подложки</string>
     <string name="settings_ui_icon_style_opt_4_desc">Чистые линейные значки в акцентном цвете (Lucide, линия 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Графитовые плитки с цветными рисунками, медь на нижней панели</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Линейные значки во всём приложении, в том числе в настройках и подключениях: только значок, без фона и рамки</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Классический (по умолчанию)</item>
         <item>3D</item>
@@ -271,6 +272,7 @@
         <item>Простой</item>
         <item>Линейный</item>
         <item>Сатин</item>
+        <item>Линейный Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>По умолчанию</item>
@@ -1417,6 +1419,12 @@
         <item quantity="few">%1$s + %2$d папки</item>
         <item quantity="many">%1$s + %2$d папок</item>
         <item quantity="other">%1$s + %2$d папки</item>
+    </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папки</item>
     </plurals>
     <string name="om_selected_stats_format">Выбрано: %1$d / %2$d</string>
     <string name="om_path_copied">Путь скопирован</string>
@@ -2988,6 +2996,7 @@
     <string name="om_usb_uploading">Копирование %1$d из %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Устанавливать APK через</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root или система)</string>
+    <string name="om_apk_installer_system">Системный установщик</string>
     <string name="om_apk_installer_app_missing_format">%1$s больше не установлено: используется системный установщик</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">готово</string>

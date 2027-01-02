@@ -3,4 +3,8 @@
     <string name="om_recent_folders">Recent folders</string>
     <string name="om_recent_folders_all">All recent folders</string>
     <string name="om_recent_folders_clear">Clear recent</string>
+    <string name="settings_show_recent_folders_sidebar_title">Show recent folders in the sidebar</string>
+    <string name="settings_show_recent_folders_sidebar_summary">They are still in “Jump to path” when this is off.</string>
+    <string name="settings_show_top_back_button_title">Show the back button in the top bar</string>
+    <string name="settings_show_top_back_button_summary">The arrow that goes to the parent folder. The “..” row, the bottom bar and the Back gesture still work when this is off.</string>
 </resources>

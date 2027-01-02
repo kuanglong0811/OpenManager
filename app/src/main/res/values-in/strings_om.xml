@@ -264,6 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Ikon duotone terperinci tanpa latar belakang atau kotak 3D palsu</string>
     <string name="settings_ui_icon_style_opt_4_desc">Ikon garis bersih dengan warna aksen (Lucide, garis 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Ubin abu-abu batu dengan gambar berwarna, tembaga di bilah bawah</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Ikon garis di seluruh aplikasi, termasuk Setelan dan Koneksi: hanya ikonnya, tanpa latar belakang atau bingkai</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Klasik (bawaan)</item>
         <item>3D</item>
@@ -271,6 +272,7 @@
         <item>Sederhana</item>
         <item>Garis</item>
         <item>Satin</item>
+        <item>Garis Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>Bawaan</item>
@@ -1414,6 +1416,9 @@
     <string name="om_move_to_left_panel">Pindahkan ke panel kiri</string>
     <plurals name="om_selected_size_folders">
         <item quantity="other">%1$s + %2$d folder</item>
+    </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="other">%1$d folder</item>
     </plurals>
     <string name="om_selected_stats_format">Dipilih: %1$d / %2$d</string>
     <string name="om_path_copied">Jalur disalin</string>
@@ -2963,6 +2968,7 @@
     <string name="om_usb_uploading">Menyalin %1$d dari %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Pasang APK dengan</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root, atau sistem)</string>
+    <string name="om_apk_installer_system">Pemasang sistem</string>
     <string name="om_apk_installer_app_missing_format">%1$s sudah tidak terpasang: memakai pemasang sistem</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">siap</string>

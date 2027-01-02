@@ -65,8 +65,36 @@ object ArchiveReader {
             return SplitVolumes.join(channels, isZipDisks)
         }
 
+        /** To read it with libarchive, which does not decrypt RAR: what it gives is without its password. */
         @Throws(IOException::class)
-        fun newInputStream(): InputStream =
+        fun open(passwords: List<String>, isForData: Boolean): Pair<SeekableByteChannel, RarAccess?> {
+            val source = newByteChannel()
+            val channel = CacheSizeSeekableByteChannel(source)
+            try {
+                val volumes = if (isSplit) SplitVolumes.placesOf(source) else longArrayOf(0, channel.size())
+                return RarAccess.open(channel, volumes, passwords, charsetKey(this), isForData)
+            } catch (e: Throwable) {
+                runCatching { channel.close() }
+                throw e
+            }
+        }
+
+        /** As [open], for what cannot be read at any place of it. */
+        @Throws(IOException::class)
+        fun openStream(passwords: List<String>, isForData: Boolean): Pair<InputStream, RarAccess?> {
+            val (channel, rar) = try {
+                open(passwords, isForData)
+            } catch (e: Exception) {
+                if (e.isFinalArchiveError) throw e
+                return newInputStream() to null
+            }
+            if (rar != null) return SplitVolumes.ChannelInputStream(channel) to rar
+            runCatching { channel.close() }
+            return newInputStream() to null
+        }
+
+        @Throws(IOException::class)
+        private fun newInputStream(): InputStream =
             if (isSplit) SplitVolumes.ChannelInputStream(newByteChannel()) else file.newInputStream()
 
         /** [error] with what the user can check: how many volumes there are and which is the last. */
@@ -331,7 +359,7 @@ object ArchiveReader {
         val file = source.file
         val charset = archiveFileNameCharset
         return try {
-            val (archive, closeable) = openArchive(source, passwords)
+            val (archive, closeable) = openArchive(source, passwords, isForData = false)
             closeable.use {
                 buildList {
                     while (true) {
@@ -347,6 +375,8 @@ object ArchiveReader {
             }
         } catch (e: Exception) {
             if (e.isFinalArchiveError) throw e
+            // Nothing below reads a 7z: in order it only ends in "Seek error", whatever is wrong.
+            if (EncryptedSevenZip.isSevenZip(source.files.first())) return readSevenZipEntries(source, passwords, e)
             // If reading entries failed (for example, channel mode opened, but readEntry failed
             // due to central directory seek issues, Zip64 seek incompatibility, or an appended OTA/ROM
             // signature block), fall back to pure sequential streaming mode to read the entries.
@@ -372,14 +402,33 @@ object ArchiveReader {
         }
     }
 
+    /** [error]: what libarchive says, which does not decrypt the list of a 7z. */
+    private fun readSevenZipEntries(
+        source: Source,
+        passwords: List<String>,
+        error: Exception
+    ): List<ReadArchive.Entry> {
+        if (EncryptedSevenZip.canRead(source.file)) return EncryptedSevenZip.readEntries(source.file, passwords)
+        throw encryptedSevenZipError(source, error)
+    }
+
+    /** One that is not on the phone cannot be decrypted from there. */
+    private fun encryptedSevenZipError(source: Source, error: Exception): Exception =
+        if (error.message.orEmpty().contains("encrypted", ignoreCase = true)) {
+            FileSystemException(source.file.toString(), null, context.getString(R.string.om_archive_7z_encrypted_remote))
+                .apply { initCause(error) }
+        } else {
+            error
+        }
+
     private fun tryReadingEntriesViaStream(
         source: Source,
         passwords: List<String>,
         charset: Charset
     ): List<ReadArchive.Entry> {
-        val inputStream = source.newInputStream()
+        val (inputStream, rar) = source.openStream(passwords, isForData = false)
         val archive = try {
-            ReadArchive(inputStream, passwords)
+            ReadArchive(inputStream, passwords, rar)
         } catch (e: Throwable) {
             runCatching { inputStream.close() }
             throw e
@@ -484,6 +533,10 @@ object ArchiveReader {
         val source = sourceOf(file)
         val charset = entry.nameCharset ?: archiveFileNameCharset
         openIndexedZipEntry(source, entry, charset)?.let { return it }
+        if (entry.isEncrypted && EncryptedSevenZip.isSevenZip(source.files.first())) {
+            if (EncryptedSevenZip.canRead(file)) return EncryptedSevenZip.newInputStream(file, passwords, entry)
+            throw FileSystemException(file.toString(), null, context.getString(R.string.om_archive_7z_encrypted_remote))
+        }
         val stream = try {
             openEntryInputStream(source, passwords, entry, charset, forceStreamMode = false)
         } catch (e: Exception) {
@@ -563,7 +616,7 @@ object ArchiveReader {
     ) {
         val source = sourceOf(file)
         val charset = nameCharsetOf(source, passwords)
-        val (archive, closeable) = openArchive(source, passwords)
+        val (archive, closeable) = openArchive(source, passwords, isForData = true)
         closeable.use {
             while (true) {
                 val entry = archive.readEntry(charset) ?: break
@@ -577,7 +630,7 @@ object ArchiveReader {
     internal fun openForward(file: Path, passwords: List<String>): ForwardEntryReader.Source {
         val source = sourceOf(file)
         val charset = nameCharsetOf(source, passwords)
-        val (archive, closeable) = openArchive(source, passwords)
+        val (archive, closeable) = openArchive(source, passwords, isForData = true)
         return object : ForwardEntryReader.Source {
             override fun next(): String? = archive.readEntry(charset)?.name
 
@@ -613,10 +666,10 @@ object ArchiveReader {
         forceStreamMode: Boolean
     ): InputStream? {
         val (archive, closeable) = if (forceStreamMode) {
-            val inputStream = source.newInputStream()
+            val (inputStream, rar) = source.openStream(passwords, isForData = true)
             var successful = false
             try {
-                val archive = ReadArchive(inputStream, passwords)
+                val archive = ReadArchive(inputStream, passwords, rar)
                 successful = true
                 archive to ArchiveCloseable(archive, inputStream)
             } finally {
@@ -625,7 +678,7 @@ object ArchiveReader {
                 }
             }
         } else {
-            openArchive(source, passwords)
+            openArchive(source, passwords, isForData = true)
         }
         var successful = false
         return try {
@@ -652,7 +705,8 @@ object ArchiveReader {
     @Throws(IOException::class)
     private fun openArchive(
         source: Source,
-        passwords: List<String>
+        passwords: List<String>,
+        isForData: Boolean
     ): Pair<ReadArchive, ArchiveCloseable> {
         // RAR5: reject damaged or tampered headers before the native reader sees them (defense in
         // depth for CVE-2026-14164, already fixed in the bundled libarchive).
@@ -677,16 +731,17 @@ object ArchiveReader {
             throw e
         } catch (_: Throwable) {}
 
-        val channel = try {
-            CacheSizeSeekableByteChannel(source.newByteChannel())
+        val opened = try {
+            source.open(passwords, isForData)
         } catch (e: Throwable) {
             if (e.isFinalArchiveError) throw e
             null
         }
-        if (channel != null) {
+        if (opened != null) {
+            val (channel, rar) = opened
             var successful = false
             try {
-                val archive = ReadArchive(channel, passwords)
+                val archive = ReadArchive(channel, passwords, rar)
                 successful = true
                 return archive to ArchiveCloseable(archive, channel)
             } catch (e: Throwable) {
@@ -699,10 +754,10 @@ object ArchiveReader {
                 }
             }
         }
-        val inputStream = source.newInputStream()
+        val (inputStream, rar) = source.openStream(passwords, isForData)
         var successful = false
         try {
-            val archive = ReadArchive(inputStream, passwords)
+            val archive = ReadArchive(inputStream, passwords, rar)
             successful = true
             return archive to ArchiveCloseable(archive, inputStream)
         } finally {

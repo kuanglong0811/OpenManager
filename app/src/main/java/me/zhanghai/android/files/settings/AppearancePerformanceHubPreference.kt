@@ -83,12 +83,14 @@ class AppearancePerformanceHubPreference : Preference {
 
         val cardBgColor = when {
             palette.isAmoled -> 0xFF0A0A0A.toInt()
-            palette.isDark -> 0xFF232326.toInt()
+            palette.isPlainDark -> 0xFF232326.toInt()
+            palette.isDark -> palette.cardBg
             else -> 0xFFF4F6F9.toInt()
         }
         val unselectedTileBg = when {
             palette.isAmoled -> 0xFF131315.toInt()
-            palette.isDark -> 0xFF2B2B30.toInt()
+            palette.isPlainDark -> 0xFF2B2B30.toInt()
+            palette.isDark -> palette.dialogBg
             else -> 0xFFFFFFFF.toInt()
         }
 

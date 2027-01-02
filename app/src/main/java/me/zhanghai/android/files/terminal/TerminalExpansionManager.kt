@@ -58,6 +58,7 @@ import me.zhanghai.android.files.ui.dismissSafely
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.update.UpdateChecker
 import me.zhanghai.android.files.util.createInstallPackageIntent
+import me.zhanghai.android.files.util.escapeShellArg
 
 object TerminalExpansionManager {
     const val OM_TERMEX_PACKAGE = "com.y.om.termex"
@@ -183,6 +184,40 @@ object TerminalExpansionManager {
         }
         return null
     }
+
+    /**
+     * The command that runs the bash of the extension as root, where neither its folder is in the
+     * PATH nor its libraries are found (code 127, TG #1584). With a phone where root cannot run it,
+     * the shell of Android.
+     */
+    fun rootBash(context: Context = application): String? {
+        val bash = getBashExecutable(context) ?: return null
+        val folder = File(context.filesDir, "termex")
+        val libraries = listOfNotNull(
+            getInstalledTermexPackage(context)?.let {
+                context.packageManager.getPackageInfo(it, 0).applicationInfo?.nativeLibraryDir
+            },
+            File(folder, "lib").absolutePath
+        ).joinToString(":")
+        val launcher = File(folder, "root_bash.sh")
+        val script = rootBashScript(bash.absolutePath, libraries, File(folder, "root_bash_env.sh").absolutePath)
+        if (!launcher.exists() || launcher.readText() != script) launcher.writeText(script)
+        File(folder, "root_bash_env.sh").let { if (!it.exists()) it.writeText(ROOT_BASH_ENV) }
+        return "/system/bin/sh ${launcher.absolutePath.escapeShellArg()}"
+    }
+
+    /** What bash reads first: its libraries are not for the programs that the script starts. */
+    internal const val ROOT_BASH_ENV = "unset LD_LIBRARY_PATH\n" +
+        "BASH_ENV=\"\$OM_BASH_ENV\"\n" +
+        "if [ -n \"\$BASH_ENV\" ]; then . \"\$BASH_ENV\"; else unset BASH_ENV; fi\n"
+
+    internal fun rootBashScript(bash: String, libraries: String, env: String): String = """
+        |if LD_LIBRARY_PATH=${libraries.escapeShellArg()} ${bash.escapeShellArg()} --norc -c : 2>/dev/null; then
+        |    export OM_BASH_ENV="${'$'}BASH_ENV" BASH_ENV=${env.escapeShellArg()}
+        |    LD_LIBRARY_PATH=${libraries.escapeShellArg()} exec ${bash.escapeShellArg()} "${'$'}@"
+        |fi
+        |exec /system/bin/sh "${'$'}@"
+        |""".trimMargin()
 
     fun isBashAvailable(context: Context = application): Boolean {
         return getBashExecutable(context) != null

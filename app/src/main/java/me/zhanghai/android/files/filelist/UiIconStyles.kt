@@ -31,6 +31,11 @@ object UiIconStyles {
     const val LINEAR = 4
     /** 3.8.4: the slate of the Satin files as a tile, copper in the bottom bar (tools/icons/satin). */
     const val SATIN = 5
+    /**
+     * 3.8.45: Linear in the whole app. Settings, the connections and the other screens that put
+     * their icons on a colored tile show a line icon alone, with neither background nor border.
+     */
+    const val LINEAR_FULL = 6
 
     fun parse(value: String?): Int = when (value?.trim()) {
         "1" -> THREE_D
@@ -38,6 +43,7 @@ object UiIconStyles {
         "3" -> SIMPLE
         "4" -> LINEAR
         "5" -> SATIN
+        "6" -> LINEAR_FULL
         else -> CLASSIC
     }
 
@@ -93,6 +99,67 @@ object UiIconStyles {
         intArrayOf(R.drawable.ic_history_24dp, R.drawable.ui3d_history, R.drawable.uimodern_history, R.drawable.uisimple_history, R.drawable.uilucide_history, R.drawable.uisatin_history),
     ).associateBy { it[CLASSIC] }
 
+    /**
+     * What "Linear Full ICON pack" draws for a glyph of Classic outside the side bar (Settings,
+     * connections, adding a storage): every one of them, so no screen mixes both.
+     */
+    private val LINES: Map<Int, Int> = mapOf(
+        R.drawable.about_icon_white_24dp to R.drawable.uilucide_bar_about,
+        R.drawable.add_icon_white_24dp to R.drawable.uilucide_bar_add,
+        R.drawable.alarm_icon_white_24dp to R.drawable.uilucide_clock,
+        R.drawable.bookmark_icon_white_24dp to R.drawable.uilucide_bookmark,
+        R.drawable.check_icon_control_normal_24dp to R.drawable.uilucide_check,
+        R.drawable.computer_icon_white_24dp to R.drawable.uilucide_server,
+        R.drawable.copy_icon_white_24dp to R.drawable.uilucide_copy,
+        R.drawable.delete_icon_white_24dp to R.drawable.uilucide_recyclebin,
+        R.drawable.directory_icon_white_24dp to R.drawable.uilucide_folder,
+        R.drawable.document_icon_white_24dp to R.drawable.uilucide_document,
+        R.drawable.download_icon_white_24dp to R.drawable.uilucide_downloads,
+        R.drawable.extract_icon_white_24dp to R.drawable.uilucide_extract,
+        R.drawable.file3d_directory_icon to R.drawable.uilucide_folder,
+        R.drawable.ic_amoled_oled_24dp to R.drawable.uilucide_contrast,
+        R.drawable.ic_apktool to R.drawable.uilucide_apktool,
+        R.drawable.ic_apktool_verify to R.drawable.uilucide_verified,
+        R.drawable.ic_apps_white_24dp to R.drawable.uilucide_installedapps,
+        R.drawable.ic_arrow_upward_24dp to R.drawable.uilucide_up,
+        R.drawable.ic_aspect_ratio_24dp to R.drawable.uilucide_resize,
+        R.drawable.ic_code_24dp to R.drawable.uilucide_code,
+        R.drawable.ic_conn_ftp to R.drawable.uilucide_ftp,
+        R.drawable.ic_conn_sftp to R.drawable.uilucide_sftp,
+        R.drawable.ic_conn_telnet to R.drawable.uilucide_telnet,
+        R.drawable.ic_conn_webdav to R.drawable.uilucide_webdav,
+        R.drawable.ic_crash_alert_24dp to R.drawable.uilucide_alert,
+        R.drawable.ic_database_table_24dp to R.drawable.uilucide_table,
+        R.drawable.ic_day_mode_24dp to R.drawable.uilucide_bar_light,
+        R.drawable.ic_dead_man_skull to R.drawable.uilucide_skull,
+        R.drawable.ic_dual_panels_24dp to R.drawable.uilucide_panels,
+        R.drawable.ic_format_size_24dp to R.drawable.uilucide_textsize,
+        R.drawable.ic_keystore_key to R.drawable.uilucide_key,
+        R.drawable.ic_list_dividers_24dp to R.drawable.uilucide_rows,
+        R.drawable.ic_night_mode_24dp to R.drawable.uilucide_bar_night,
+        R.drawable.ic_open_as_apk to R.drawable.uilucide_openapk,
+        R.drawable.ic_palette_swatch_24dp to R.drawable.uilucide_palette,
+        R.drawable.ic_perf_bolt_24dp to R.drawable.uilucide_bolt,
+        R.drawable.ic_root_dfroot to R.drawable.uilucide_shieldcheck,
+        R.drawable.ic_telegram_24dp to R.drawable.uilucide_send,
+        R.drawable.ic_undo_24dp to R.drawable.uilucide_undo,
+        R.drawable.ic_usb_white_24dp to R.drawable.uilucide_usb,
+        R.drawable.ic_vector_shapes_24dp to R.drawable.uilucide_shapes,
+        R.drawable.ic_view_mode_24dp to R.drawable.uilucide_windows,
+        R.drawable.image_icon_white_24dp to R.drawable.uilucide_image,
+        R.drawable.information_icon_white_24dp to R.drawable.uilucide_bar_about,
+        R.drawable.lock_icon_white_24dp to R.drawable.uilucide_lock,
+        R.drawable.sd_card_icon_white_24dp to R.drawable.uilucide_sdcard,
+        R.drawable.settings_icon_white_24dp to R.drawable.uilucide_settings,
+        R.drawable.shared_directory_icon_white_24dp to R.drawable.uilucide_shared,
+        R.drawable.shield_icon_white_24dp to R.drawable.uilucide_shield,
+        R.drawable.sort_icon_control_normal_24dp to R.drawable.uilucide_sort,
+        R.drawable.terminal_icon_white_24dp to R.drawable.uilucide_terminal,
+        R.drawable.ui3d_terminal to R.drawable.uilucide_terminal,
+        R.drawable.visibility_icon_white_24dp to R.drawable.uilucide_eye,
+        R.drawable.web_icon_white_24dp to R.drawable.uilucide_web,
+    )
+
     val drawerRows: Set<Int> get() = DRAWER.keys
     val drawerButtons: Set<Int> get() = DRAWER_BUTTONS.keys
     val barButtons: Set<Int> get() = BAR.keys
@@ -125,11 +192,19 @@ object UiIconStyles {
 
     private fun column(style: Int): Int = when (style) {
         THREE_D, MODERN, SIMPLE, LINEAR, SATIN -> style
+        LINEAR_FULL -> LINEAR
         else -> CLASSIC
     }
 
     /** Whether [style] draws monochrome icons the app tints (Linear), with no badge behind. */
-    fun isTintedLineStyle(style: Int): Boolean = style == LINEAR
+    fun isTintedLineStyle(style: Int): Boolean = style == LINEAR || style == LINEAR_FULL
+
+    /** Whether the icons of every screen go without the tile (background and border) behind them. */
+    fun hidesTiles(style: Int): Boolean = style == LINEAR_FULL
+
+    /** The line icon for [glyph] when [style] draws the whole app with them; null to keep [glyph]. */
+    @DrawableRes
+    fun lineIcon(@DrawableRes glyph: Int, style: Int): Int? = if (hidesTiles(style)) LINES[glyph] else null
 
     /** Whether [style] draws the classic glyphs on round badges, tinted by the theme. */
     fun usesClassicGlyphs(style: Int): Boolean = style == CLASSIC

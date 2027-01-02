@@ -35,7 +35,13 @@ object EbookParser {
 
     private const val MAX_IMAGES = 80
     private const val MAX_SINGLE_IMAGE_BYTES = 4 * 1024 * 1024
-    private const val MAX_TOTAL_IMAGE_BYTES = 12 * 1024 * 1024
+    // The page goes to the WebView as base64, with the pictures in it as base64 too: from 20 MB on it
+    // shows nothing at all, and that is 11 MB of pictures (#71).
+    private const val MAX_TOTAL_IMAGE_BYTES = 10 * 1024 * 1024
+
+    /** Where the page asks for the pictures of a book that has too many to be inside it. */
+    private const val PICTURE_HOST = "om-epub.invalid"
+    private const val PICTURE_URL = "https://$PICTURE_HOST/"
     private const val MAX_CHAPTERS = 500
     private const val MAX_FB2_BYTES = 32 * 1024 * 1024
 
@@ -164,8 +170,15 @@ object EbookParser {
             var embeddedImageCount = 0
             var totalImageBytes = 0
 
+            val servesPictures = hasTooManyPictures(zip)
+
             fun embedImage(zipPath: String): String? {
                 imageCache[zipPath]?.let { return it }
+                if (servesPictures) {
+                    val entry = getZipEntryCaseInsensitive(zip, zipPath) ?: return null
+                    embeddedImageCount++
+                    return (PICTURE_URL + encodeUrlPath(entry.name)).also { imageCache[zipPath] = it }
+                }
                 if (embeddedImageCount >= MAX_IMAGES) return null
                 val entry = getZipEntryCaseInsensitive(zip, zipPath) ?: return null
                 if (entry.size > MAX_SINGLE_IMAGE_BYTES) return null
@@ -202,6 +215,9 @@ object EbookParser {
             }
 
             val renderedChapters = ArrayList<Pair<String, String>>(chapterPaths.size)
+            val picturesByUrl = HashMap<String, String>()
+            fun resolvePicture(zipPath: String): String? =
+                embedImage(zipPath)?.also { picturesByUrl[it] = zipPath }
             for (chapterPath in chapterPaths.take(MAX_CHAPTERS)) {
                 val entry = getZipEntryCaseInsensitive(zip, chapterPath) ?: continue
                 val rawBytes = runCatching {
@@ -217,12 +233,29 @@ object EbookParser {
                         ref
                     } else {
                         val targetZipPath = resolveRelativePath(chapterDir, cleaned)
-                        embedImage(targetZipPath) ?: ref
+                        resolvePicture(targetZipPath) ?: ref
                     }
                 }
                 if (sanitized.isBlank()) continue
                 val plain = extractPlainTextFromHtml(sanitized)
                 renderedChapters += sanitized to plain
+            }
+
+            // The pages of a comic are a picture each, often placed for a screen of a fixed size.
+            val pagePictures = renderedChapters.map { (html, plain) ->
+                if (plain.isBlank()) picturesIn(html).filter { it in picturesByUrl } else emptyList()
+            }
+            val comicPages = pagePictures.count { it.isNotEmpty() }
+            val isComic = comicPages > 1 && comicPages * 2 >= renderedChapters.size
+            if (isComic || servesPictures) {
+                for ((index, pictures) in pagePictures.withIndex()) {
+                    if (pictures.isEmpty()) continue
+                    val html = pictures.joinToString("\n") { url ->
+                        pictureHtml(url, getZipEntryCaseInsensitive(zip, picturesByUrl.getValue(url))
+                            ?.let { pictureSize(zip, it) })
+                    }
+                    renderedChapters[index] = html to ""
+                }
             }
 
             val hasInlineCover = renderedChapters.firstOrNull()?.first?.contains("<img", ignoreCase = true) == true
@@ -235,7 +268,7 @@ object EbookParser {
             }
 
             for ((index, pair) in renderedChapters.withIndex()) {
-                if (index > 0) {
+                if (index > 0 && !(isComic && pagePictures[index].isNotEmpty())) {
                     bodyBuilder.append("<hr style=\"border:none;border-top:1px solid var(--border-subtle);margin:28px 0;\"/>\n")
                 }
                 bodyBuilder.append("<div class=\"ebook-chapter\">\n")
@@ -265,10 +298,51 @@ object EbookParser {
             return DocxDocument(
                 metadata = metadata,
                 htmlContent = DocxDocumentEngine.buildFullHtml(bookTitle, bodyBuilder.toString(), defaultTheme),
+                isComic = isComic,
                 plainText = plainText
             )
         }
     }
+
+    private fun hasTooManyPictures(zip: ZipFile): Boolean {
+        var count = 0
+        var total = 0L
+        for (entry in zip.entries()) {
+            if (entry.isDirectory || !PICTURE_NAME_REGEX.containsMatchIn(entry.name)) continue
+            count++
+            total += entry.size.coerceAtLeast(0)
+            if (count > MAX_IMAGES || total > MAX_TOTAL_IMAGE_BYTES || entry.size > MAX_SINGLE_IMAGE_BYTES) return true
+        }
+        return false
+    }
+
+    /** The name in the book of the picture that the page asks for with [host] and [path], or null. */
+    internal fun pictureEntry(host: String?, path: String?): String? =
+        if (host == PICTURE_HOST) path?.trimStart('/')?.takeIf { it.isNotEmpty() } else null
+
+    internal fun pictureMime(name: String): String = imageMimeFromName(name, null)
+
+    private fun encodeUrlPath(path: String): String = path.split('/').joinToString("/") {
+        java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+    }
+
+    /** The addresses of the pictures of [html], in their order. */
+    private fun picturesIn(html: String): List<String> =
+        (IMG_SRC_REGEX.findAll(html) + SVG_IMAGE_HREF_REGEX.findAll(html))
+            .sortedBy { it.range.first }.map { it.groupValues[3] }.toList()
+
+    /** With its [size], the page keeps its place before the picture is read, which is when it gets near. */
+    private fun pictureHtml(url: String, size: Pair<Int, Int>?): String {
+        val dimensions = if (size != null) " width=\"${size.first}\" height=\"${size.second}\"" else ""
+        return "<div style=\"margin:0 0 8px;text-align:center;\"><img src=\"$url\"$dimensions alt=\"\" loading=\"lazy\" " +
+            "style=\"max-width:100%;height:auto;\"/></div>"
+    }
+
+    private fun pictureSize(zip: ZipFile, entry: ZipEntry): Pair<Int, Int>? = runCatching {
+        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        zip.getInputStream(entry).use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+        if (options.outWidth > 0 && options.outHeight > 0) options.outWidth to options.outHeight else null
+    }.getOrNull()
 
     private data class ManifestItem(val path: String, val mediaType: String)
 
@@ -1024,6 +1098,7 @@ object EbookParser {
     private val BASE64_ALPHABET =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray()
 
+    private val PICTURE_NAME_REGEX = Regex("\\.(?:jpe?g|png|gif|webp|bmp|svg|avif)$", RegexOption.IGNORE_CASE)
     private val BODY_CONTENT_REGEX = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
     private val XML_DECL_REGEX = Regex("<\\?xml[^>]*\\?>", RegexOption.IGNORE_CASE)
     private val DOCTYPE_REGEX = Regex("<!DOCTYPE[^>]*>", RegexOption.IGNORE_CASE)

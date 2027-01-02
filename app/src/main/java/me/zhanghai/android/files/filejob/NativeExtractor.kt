@@ -25,6 +25,9 @@ object NativeExtractor {
     const val FLAG_NO_TIMES = 2
     const val FLAG_NO_SPACE_CHECK = 4
 
+    /** See [detect]. */
+    const val FORMAT_SEVEN_ZIP = 7
+
     const val CODE_OK = 0
     const val CODE_UNSUPPORTED = 1
     const val CODE_CANCELLED = 2
@@ -85,6 +88,9 @@ object NativeExtractor {
         val isSuccess: Boolean
             get() = code == CODE_OK
 
+        val needsPassword: Boolean
+            get() = code == CODE_PASSWORD_REQUIRED || code == CODE_WRONG_PASSWORD
+
         /** The old extractor should take over (it asks for passwords, decodes other formats). */
         val shouldFallBack: Boolean
             get() = code == CODE_UNSUPPORTED || code == CODE_PASSWORD_REQUIRED ||
@@ -109,6 +115,26 @@ object NativeExtractor {
         flags: Int,
         listener: Listener
     ): Result = Result(nativeExtract(src, dest, password, threads, flags, listener) ?: longArrayOf(CODE_INTERNAL.toLong()))
+
+    /**
+     * The list of a 7z, which may be encrypted: "code\tmessage", then
+     * "flags\tsize\tmtimeMs\tmode\tname" for each entry. Null without the library.
+     */
+    fun sevenZipList(path: String, password: String?): Array<String>? =
+        if (loaded) nativeSevenZipList(path, password) else null
+
+    /**
+     * Blocking: writes the file [name] of a 7z to [fd], the end of a pipe that is still to be
+     * closed. Its code; [CODE_CANCELLED] when the other end was closed.
+     */
+    fun sevenZipRead(path: String, password: String?, name: String, fd: Int): Int =
+        if (loaded) nativeSevenZipRead(path, password, name, fd) else CODE_UNSUPPORTED
+
+    @JvmStatic
+    private external fun nativeSevenZipList(path: String, password: String?): Array<String>?
+
+    @JvmStatic
+    private external fun nativeSevenZipRead(path: String, password: String?, name: String, fd: Int): Int
 
     /** [code, files, dirs, symlinks, bytesIn, bytesOut, parts] of [zip]. */
     class ZipResult(row: LongArray) {

@@ -22,4 +22,5 @@
     </string-array>
     <string name="om_archive_split_size_error">Digite um tamanho de 64 KB a 1 TB</string>
     <string name="om_archive_split_too_many_format">Seriam necessárias mais de %1$d partes: escolha um tamanho maior</string>
+    <string name="om_archive_7z_encrypted_remote">Este 7z está criptografado e só pode ser aberto no armazenamento do telefone. Copie-o primeiro para o telefone.</string>
 </resources>

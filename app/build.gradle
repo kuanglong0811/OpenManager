@@ -22,8 +22,8 @@ android {
         //noinspection OldTargetApi
         targetSdk 36
         // -PomVersionCode / -PomVersionName let CI build an "older" app to test self-updates.
-        versionCode project.hasProperty('omVersionCode') ? project.property('omVersionCode').toInteger() : 279
-        versionName project.hasProperty('omVersionName') ? project.property('omVersionName').toString() : '3.8.40'
+        versionCode project.hasProperty('omVersionCode') ? project.property('omVersionCode').toInteger() : 286
+        versionName project.hasProperty('omVersionName') ? project.property('omVersionName').toString() : '3.8.47'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
         resValue 'string', 'app_provider_authority', applicationId + '.app_provider'
@@ -155,6 +155,8 @@ android.sourceSets.main.jniLibs.srcDirs += omSentinelOut
 android.sourceSets.test.java.srcDir rootProject.file('tools/java-tools/src')
 // The MCP plugin (tools/mcp) uses the engines of the app: it is compiled with the tests, against it.
 android.sourceSets.test.kotlin.srcDir rootProject.file('tools/mcp/src')
+android.sourceSets.test.kotlin.srcDir rootProject.file('tools/music/src')
+android.sourceSets.test.kotlin.srcDir rootProject.file('tools/localsend/src')
 tasks.register('buildOmSentinel') {
     def crateDir = rootProject.file('native/om-sentinel')
     inputs.dir(new File(crateDir, 'src'))

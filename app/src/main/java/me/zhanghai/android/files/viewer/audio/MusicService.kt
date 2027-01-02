@@ -23,7 +23,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.extractor.metadata.id3.BinaryFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
@@ -35,6 +37,7 @@ import java8.nio.file.Path
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.viewer.text.TextEncodingDetector
 import kotlin.random.Random
 
@@ -84,7 +87,10 @@ class MusicService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Files, and the songs of a plugin: OnlinePlayback.
+        val data = SongDataSource.Factory(applicationContext, DefaultDataSource.Factory(this, OnlineStore.http()))
         exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(data))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -124,6 +130,7 @@ class MusicService : MediaSessionService() {
     override fun onDestroy() {
         instance = null
         mutableNowPlaying.value = null
+        OnlinePlayback.onStopped()
         handler.removeCallbacksAndMessages(null)
         session?.release()
         session = null
@@ -142,9 +149,21 @@ class MusicService : MediaSessionService() {
         if (player.currentMediaItem?.mediaId != wanted.file.absolutePath ||
             player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
             failures = 0
+            exo.setWakeMode(C.WAKE_MODE_LOCAL)
             player.setMediaItems(songs.map { it.toMediaItem() }, index, 0)
             player.prepare()
         }
+        player.play()
+    }
+
+    /** The songs of [OnlinePlayback]. */
+    internal fun openOnline(items: List<MediaItem>, index: Int) {
+        val player = usePlayer(isMidi = false)
+        failures = 0
+        // Also the Wi-Fi stays on with the screen off.
+        exo.setWakeMode(C.WAKE_MODE_NETWORK)
+        player.setMediaItems(items, index, 0)
+        player.prepare()
         player.play()
     }
 
@@ -192,6 +211,7 @@ class MusicService : MediaSessionService() {
         cancelSleepTimer()
         player.stop()
         player.clearMediaItems()
+        OnlinePlayback.onStopped()
         stopSelf()
     }
 
@@ -297,13 +317,33 @@ class MusicService : MediaSessionService() {
             get() = session?.player === player
 
         override fun onEvents(player: Player, events: Player.Events) {
-            if (isCurrent) publishNowPlaying()
+            if (!isCurrent) return
+            publishNowPlaying()
+            if (player.duration > 0) OnlinePlayback.onDuration(player.duration)
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED) && player.isPlaying) {
+                player.currentMediaItem?.let {
+                    OnlinePlayback.onPlaying(it, !player.hasNextMediaItem() && player.repeatMode == Player.REPEAT_MODE_OFF)
+                }
+            }
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            val left = oldPosition.mediaItem ?: return
+            val isWhole = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+            if (isWhole || left.mediaId != newPosition.mediaItem?.mediaId) OnlinePlayback.onLeft(left, oldPosition.positionMs, isWhole)
         }
 
         override fun onPlayerError(error: PlaybackException) {
             if (!isCurrent) return
             Log.w(TAG, "Playback error: ${error.errorCodeName}", error)
             failures++
+            val isOnline = player.currentMediaItem?.let { OnlinePlayback.idOf(it) } != null
+            if (isOnline) {
+                // What the server or the plugin says, that the window only gets a code of.
+                generateSequence<Throwable>(error) { it.cause }.last().message?.let { showToast(it) }
+                // Without a connection none can be: not one after another through the whole queue.
+                if (failures >= MAX_ONLINE_FAILURES) return
+            }
             // A file that cannot be played is skipped rather than stopping the whole folder, but
             // not over and over when none can.
             if (failures < player.mediaItemCount && player.hasNextMediaItem()) {
@@ -369,10 +409,12 @@ class MusicService : MediaSessionService() {
     companion object {
         private const val TAG = "OMMusic"
 
+        private const val MAX_ONLINE_FAILURES = 3
+
         /** Songs from archives or remote storage are copied to the cache to be played. */
         const val COPY_PREFIX = "audio_preview_"
 
-        private const val EXTRA_SOURCE_URI = "om_source_uri"
+        internal const val EXTRA_SOURCE_URI = "om_source_uri"
 
         /** The service, while there is one: it runs in this process, on the main thread. */
         internal var instance: MusicService? = null

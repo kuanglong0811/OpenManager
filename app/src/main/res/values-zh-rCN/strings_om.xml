@@ -265,6 +265,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">精致无底纹双色立体风格图标，去除背景框与伪 3D 底板</string>
     <string name="settings_ui_icon_style_opt_4_desc">强调色的简洁线条图标（Lucide，2 dp 线宽）</string>
     <string name="settings_ui_icon_style_opt_5_desc">石板灰底座配彩色图案，底部栏为铜色</string>
+    <string name="settings_ui_icon_style_opt_6_desc">整个应用都使用线条图标，包括设置和连接：只有图标，没有背景和边框</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>经典（默认）</item>
         <item>3D</item>
@@ -272,6 +273,7 @@
         <item>简约</item>
         <item>线条</item>
         <item>缎光</item>
+        <item>线条 Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>默认</item>
@@ -1415,6 +1417,9 @@
     <string name="om_move_to_left_panel">移动到左侧窗口</string>
     <plurals name="om_selected_size_folders">
         <item quantity="other">%1$s + %2$d 个文件夹</item>
+    </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="other">%1$d 个文件夹</item>
     </plurals>
     <string name="om_selected_stats_format">已选择：%1$d / %2$d</string>
     <string name="om_path_copied">已复制路径</string>
@@ -2962,6 +2967,7 @@
     <string name="om_usb_uploading">正在复制 %1$d / %2$d：%3$s</string>
     <string name="settings_apk_installer_app_title">APK 安装方式</string>
     <string name="settings_apk_installer_app_default">OpenManager（Shizuku、Root 或系统）</string>
+    <string name="om_apk_installer_system">系统安装程序</string>
     <string name="om_apk_installer_app_missing_format">%1$s 已被卸载，改用系统安装程序</string>
     <string name="om_dhizuku_status_format">Dhizuku：%1$s</string>
     <string name="om_dhizuku_ready">可用</string>

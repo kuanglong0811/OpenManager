@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_quick_access">Acceso rápido</string>
+    <string name="om_quick_access_added">%1$s añadido a la barra lateral</string>
+    <string name="om_quick_access_removed">%1$s quitado de la barra lateral</string>
+    <string name="om_quick_access_remove">Quitar de acceso rápido</string>
+</resources>

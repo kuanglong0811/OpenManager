@@ -26,6 +26,14 @@ object SuperuserDetector {
     @Volatile
     var cachedStatus: SuperuserStatus? = null
 
+    /** Whether the last check found root. Unlike [cachedStatus], it stays while checking again. */
+    @Volatile
+    private var wasRootGranted = false
+
+    val isRootGranted: Boolean
+        get() = wasRootGranted &&
+            me.zhanghai.android.files.settings.Settings.REQUEST_ROOT_PERMISSION.valueCompat
+
     fun invalidateCache() {
         cachedStatus = null
         try {
@@ -256,6 +264,7 @@ object SuperuserDetector {
             detectedBinaryPath = binaryPath
         )
         cachedStatus = status
+        wasRootGranted = status.isRootGranted
         status
     }
 

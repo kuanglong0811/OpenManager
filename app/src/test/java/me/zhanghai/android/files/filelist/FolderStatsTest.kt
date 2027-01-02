@@ -141,4 +141,38 @@ class FolderStatsTest {
         assertEquals(1, measurer.counted.count { it == "/locked" })
         assertEquals(FolderStats.Stats(null, null), stats.get("/locked"))
     }
+
+    private fun folder(path: String?) = SelectionSize.Item(0, true, path, 1)
+
+    @Test
+    fun theSelectionAddsWhatItsFoldersHold() {
+        var changes = 0
+        val selection = SelectionSize(stats) { changes++ }
+        val file = SelectionSize.Item(7, false, null, 0)
+        // More folders than the stats keep: each one counts all the same.
+        val items = listOf(file) + (1..5).map { folder("/d$it") }
+        assertEquals(SelectionSize.Total(7, 5, 0, true), selection.total(items))
+        runAll()
+        assertEquals(5, changes)
+        assertEquals(SelectionSize.Total(507, 5, 0, false), selection.total(items))
+        assertEquals(5, measurer.measured.size)
+        // One that a server has and one that cannot be read are counted, and nothing waits for them.
+        val odd = items + folder(null) + folder("/locked")
+        selection.total(odd)
+        runAll()
+        assertEquals(SelectionSize.Total(507, 7, 2, false), selection.total(odd))
+    }
+
+    @Test
+    fun aFolderThatIsNoLongerSelectedIsNotMeasured() {
+        val selection = SelectionSize(stats) { throw AssertionError("not selected") }
+        selection.total(listOf(folder("/a"), folder("/b")))
+        assertEquals(SelectionSize.Total(0, 0, 0, false), selection.total(emptyList()))
+        runAll()
+        assertTrue(measurer.measured.isEmpty())
+        selection.total(listOf(folder("/a")))
+        selection.cancel()
+        runAll()
+        assertTrue(measurer.measured.isEmpty())
+    }
 }

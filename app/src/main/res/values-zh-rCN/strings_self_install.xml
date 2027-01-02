@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_self_install_notice">OpenManager 将关闭以安装自身，完成后会重新打开</string>
+</resources>

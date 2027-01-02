@@ -25,9 +25,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.compat.recreateCompat
 import me.zhanghai.android.files.filelist.ApkInstallerApps
 import me.zhanghai.android.files.filelist.DhizukuInstaller
 import me.zhanghai.android.files.file.formatBinaryFileSize
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.provider.root.DeadManProtectionManager
 import me.zhanghai.android.files.provider.root.DeadManProtectedRulesDialogFragment
 import me.zhanghai.android.files.provider.root.DfrootProtectedFilesDialogFragment
@@ -129,6 +131,16 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
                 true
             }
 
+        findPreference<Preference>(getString(R.string.pref_key_signing_key))?.let { pref ->
+            fun showName() {
+                if (isAdded) pref.summary = getString(R.string.om_sign_key_summary, me.zhanghai.android.files.filelist.SigningKeyDialogs.currentName(requireActivity()))
+            }
+            showName()
+            pref.setOnPreferenceClickListener {
+                me.zhanghai.android.files.filelist.SigningKeyDialogs.show(requireActivity()) { showName() }
+                true
+            }
+        }
         findPreference<Preference>(getString(R.string.pref_key_drawer_items))?.setOnPreferenceClickListener {
             me.zhanghai.android.files.navigation.DrawerItems.showDialog(requireContext())
             true
@@ -606,7 +618,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             androidx.core.view.ViewCompat.requestApplyInsets(this)
         }
         val palette = OpenManagerPalette.from(requireContext())
-        if (!palette.isDark || palette.isAmoled) {
+        if (!palette.isPlainDark) {
             view.setBackgroundColor(palette.screenBg)
             listView?.setBackgroundColor(palette.screenBg)
         }
@@ -686,6 +698,13 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
         val viewLifecycleOwner = viewLifecycleOwner
         Settings.THEME_COLOR.observe(viewLifecycleOwner, this::onThemeColorChanged)
+        val shownBackground = Settings.BACKGROUND_COLOR.valueCompat
+        Settings.BACKGROUND_COLOR.observe(viewLifecycleOwner) { if (it != shownBackground) requireActivity().recreateCompat() }
+        // The style that leaves the icons without a tile also changes this screen.
+        val hidTiles = UiIconStyles.hidesTiles(UiIconStyles.current)
+        Settings.UI_ICON_STYLE.observe(viewLifecycleOwner) {
+            if (UiIconStyles.hidesTiles(UiIconStyles.parse(it)) != hidTiles) requireActivity().recreateCompat()
+        }
         Settings.MATERIAL_DESIGN_3.observe(viewLifecycleOwner, this::onMaterialDesign3Changed)
         Settings.NIGHT_MODE.observe(viewLifecycleOwner, this::onNightModeChanged)
         Settings.BLACK_NIGHT_MODE.observe(viewLifecycleOwner, this::onBlackNightModeChanged)

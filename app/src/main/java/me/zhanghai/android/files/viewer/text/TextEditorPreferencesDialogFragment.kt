@@ -7,8 +7,6 @@ package me.zhanghai.android.files.viewer.text
 
 import android.app.Dialog
 import android.content.Context
-import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.widget.Toast
@@ -19,7 +17,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.file.MimeType
-import me.zhanghai.android.files.provider.common.newInputStream
 import androidx.appcompat.widget.SwitchCompat
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -279,36 +276,7 @@ class TextEditorPreferencesDialogFragment : DialogFragment() {
     private fun importFont(path: Path) {
         val context = requireContext().applicationContext
         lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                val target = TextEditorSettings.customFontFile(context)
-                val temp = java.io.File(target.parentFile, target.name + ".tmp")
-                try {
-                    path.newInputStream().use { input ->
-                        temp.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var total = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                total += read
-                                // No font is this big; a wrong pick must not fill the storage.
-                                if (total > MAX_FONT_BYTES) return@withContext false
-                                output.write(buffer, 0, read)
-                            }
-                        }
-                    }
-                    val valid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        Typeface.Builder(temp).build() != null
-                    } else {
-                        runCatching { Typeface.createFromFile(temp) }.isSuccess
-                    }
-                    valid && temp.renameTo(target)
-                } catch (e: Exception) {
-                    false
-                } finally {
-                    temp.delete()
-                }
-            }
+            val ok = withContext(Dispatchers.IO) { FontFiles.copy(path, TextEditorSettings.customFontFile(context)) }
             if (ok) {
                 TextEditorSettings.setFont(context, TextEditorSettings.FONT_CUSTOM)
                 updateFontValue(context)
@@ -331,8 +299,6 @@ class TextEditorPreferencesDialogFragment : DialogFragment() {
     }
 
     companion object {
-        private const val MAX_FONT_BYTES = 32L * 1024 * 1024
-
         fun show(fragment: androidx.fragment.app.Fragment) {
             val dialog = TextEditorPreferencesDialogFragment()
             dialog.setTargetFragment(fragment, 0)

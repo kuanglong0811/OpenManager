@@ -37,6 +37,9 @@ internal object SplitVolumes {
         }
     }
 
+    /** Where each volume of a [join]ed channel starts, and the end of the last. */
+    fun placesOf(channel: SeekableByteChannel): LongArray = (channel as JoinedChannel).places
+
     private fun bad(what: String) = IOException("Split ZIP: $what")
 
     private fun u16(b: ByteBuffer, i: Int): Int = b.getShort(i).toInt() and 0xFFFF
@@ -163,6 +166,9 @@ internal object SplitVolumes {
             get() = channels.size
 
         fun startOf(volume: Int): Long = starts[volume]
+
+        val places: LongArray
+            get() = starts
 
         fun readAt(offset: Long, size: Int): ByteBuffer {
             val buffer = ByteBuffer.allocate(size)

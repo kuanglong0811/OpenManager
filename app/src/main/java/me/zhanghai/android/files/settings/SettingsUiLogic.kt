@@ -39,6 +39,7 @@ object SettingsUiLogic {
         "key_black_night_mode" to "amoled oled negro puro oscuro bateria pure black power",
         "key_night_mode" to "tema claro oscuro dia noche automatico apariencia theme light dark system",
         "key_theme_color" to "color acento paleta tema personalizado accent palette swatch",
+        "key_background_color" to "color fondo tema paneles background colour theme",
         "key_material_design_3" to "material design 3 monet md3 estilo ui",
         "key_dual_panel_contrast" to "contraste paneles dual a b separador divisor gpu contrast pane",
         "key_active_panel_line" to "linea panel activo color borde inferior active panel line marker underline",

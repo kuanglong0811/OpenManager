@@ -145,12 +145,68 @@ class ArchiveEditEntriesTest {
     fun theUiOffersTheEditsAndTheSignature() {
         val main = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
         val fragment = File(main, "java/me/zhanghai/android/files/filelist/FileListFragment.kt").readText()
-        assertTrue(fragment.contains("ArchiveWriteBack.deleteEntries(context, archivePaths)"))
-        assertTrue(fragment.contains("ArchiveWriteBack.renameEntry(context, file.path, newName)"))
-        assertTrue(fragment.contains("ArchiveWriteBack.moveEntries(context, sources, target)"))
-        assertTrue(fragment.contains("ArchiveWriteBack.copyEntries(ctx, sources, target)"))
+        assertTrue(fragment.contains("ArchiveWriteBack.deleteEntries(context, archivePaths, progress)"))
+        assertTrue(fragment.contains("ArchiveWriteBack.renameEntry(context, file.path, newName, progress)"))
+        assertTrue(fragment.contains("ArchiveWriteBack.moveEntries(context, sources, target, progress)"))
+        assertTrue(fragment.contains("ArchiveWriteBack.copyEntries(ctx, sources, target, progress)"))
         assertTrue(fragment.contains("offerToSignChangedApk(activity, changed.archive)"))
         val menu = File(main, "java/me/zhanghai/android/files/filelist/MtFileMenuHelper.kt").readText()
         assertTrue(menu.contains("canEditEntries"))
+    }
+
+    @Test
+    fun theProgressOfACopyGoesFromNothingToAllOfIt() {
+        val zip = archive("p.zip", "a.txt" to "x".repeat(50_000), "b.txt" to "b")
+        val progress = ArchiveEditProgress()
+        assertEquals(0, progress.snapshot().total)
+        ArchiveWriteBack.copyIn(zip, listOf("a.txt"), "d", dir, progress)
+        assertEquals("x".repeat(50_000), contents(zip)["d/a.txt"])
+        val end = progress.snapshot()
+        assertTrue(end.total >= 50_000)
+        assertTrue(end.done <= end.total)
+    }
+
+    @Test
+    fun stoppingAnEditLeavesTheArchiveAsItWasAndNothingBehind() {
+        val zip = archive("s.zip", "a.txt" to "x".repeat(50_000), "b.txt" to "b")
+        val before = zip.readBytes()
+        val files = dir.list()!!.sorted()
+        Thread.currentThread().interrupt()
+        try {
+            ArchiveWriteBack.copyIn(zip, listOf("a.txt"), "d", dir, ArchiveEditProgress())
+            fail("It went on")
+        } catch (e: java.io.IOException) {
+            assertTrue(me.zhanghai.android.files.filejob.EditArchiveJob.isStop(e))
+        } finally {
+            Thread.interrupted()
+        }
+        assertTrue(before.contentEquals(zip.readBytes()))
+        assertEquals(files, dir.list()!!.sorted())
+    }
+
+    @Test
+    fun aFileIsCountedWhileItIsReadAndStopsInTheMiddle() {
+        val file = File(dir, "big.bin").apply { writeBytes(ByteArray(1_000_000)) }
+        val progress = ArchiveEditProgress()
+        val archive = archive("c.zip", "a.txt" to "a")
+        progress.begin(archive, File(dir, "none.tmp"), file.length())
+        var seen = 0L
+        val source = CountedFileSource(file, "d/big.bin", progress)
+        try {
+            source.write(object : java.io.OutputStream() {
+                override fun write(b: Int) {}
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    val now = progress.snapshot()
+                    assertEquals("big.bin", now.name)
+                    assertEquals(seen, now.nameDone)
+                    assertEquals(1_000_000, now.nameTotal)
+                    seen += len
+                    if (seen > 500_000) Thread.currentThread().interrupt()
+                }
+            })
+            fail("It went on")
+        } catch (e: java.io.InterruptedIOException) {
+            assertTrue(seen < 1_000_000)
+        }
     }
 }

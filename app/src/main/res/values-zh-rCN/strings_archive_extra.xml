@@ -22,4 +22,5 @@
     </string-array>
     <string name="om_archive_split_size_error">请输入 64 KB 到 1 TB 之间的大小</string>
     <string name="om_archive_split_too_many_format">分卷数将超过 %1$d 个：请选择更大的分卷大小</string>
+    <string name="om_archive_7z_encrypted_remote">此 7z 已加密，只能从手机存储中打开。请先将其复制到手机。</string>
 </resources>

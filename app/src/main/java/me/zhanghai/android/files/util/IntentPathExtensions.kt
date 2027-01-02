@@ -17,6 +17,10 @@ import java.net.URI
 
 private const val EXTRA_PATH_URI = "${BuildConfig.APPLICATION_ID}.extra.PATH_URI"
 
+/** Whether [extraPath] was put by this app, whatever its address is. */
+val Intent.hasPathExtra: Boolean
+    get() = hasExtra(EXTRA_PATH_URI)
+
 var Intent.extraPath: Path?
     get() {
         val extraPathUri = getStringExtra(EXTRA_PATH_URI)

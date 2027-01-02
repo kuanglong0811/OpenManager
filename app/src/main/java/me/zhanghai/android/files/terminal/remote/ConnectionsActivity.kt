@@ -33,6 +33,7 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.ftpserver.FtpServerActivity
 import me.zhanghai.android.files.webaccess.WebAccessActivity
 import me.zhanghai.android.files.settings.Settings
@@ -50,8 +51,6 @@ import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.WebDavServer
 import me.zhanghai.android.files.terminal.ScriptExecutionManager
 import me.zhanghai.android.files.terminal.TerminalActivity
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.startActivitySafe
@@ -156,6 +155,8 @@ class ConnectionsActivity : AppActivity() {
         } ?: R.string.om_remote_connect)
         if (profile.protocol == RemoteProtocol.SSH) {
             popup.menu.add(Menu.NONE, 6, 1, R.string.om_remote_open_sftp_files)
+            popup.menu.add(Menu.NONE, 7, 1, R.string.om_quick_access).setCheckable(true).isChecked =
+                profile.isInQuickAccess
         }
         popup.menu.add(Menu.NONE, 2, 2, R.string.om_remote_profile_edit)
         popup.menu.add(Menu.NONE, 3, 3, R.string.om_remote_profile_duplicate)
@@ -166,13 +167,18 @@ class ConnectionsActivity : AppActivity() {
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> connect(this, profile)
-                6 -> openFiles(profile)
+                6 -> filesOpener.open(profile)
+                7 -> {
+                    RemoteProfileStore.setQuickAccess(this, profile.id, !profile.isInQuickAccess)
+                    refresh()
+                }
                 2 -> startActivity(RemoteProfileEditActivity.createIntent(this, profile.id))
                 3 -> {
                     val copy = profile.copy(
                         id = java.util.UUID.randomUUID().toString(),
                         name = getString(R.string.om_remote_profile_copy_name, profile.displayName),
-                        lastUsedMillis = 0L
+                        lastUsedMillis = 0L,
+                        isInQuickAccess = false
                     )
                     RemoteProfileStore.save(this, copy)
                     refresh()
@@ -196,64 +202,7 @@ class ConnectionsActivity : AppActivity() {
         popup.show()
     }
 
-    private var openingFiles = false
-
-    /**
-     * The profile's server in the dual-panel explorer over SFTP, with the same credentials as its
-     * terminal: an open SSH tab of this profile lends its connection (no second login).
-     */
-    private fun openFiles(profile: RemoteProfile, typedPassword: String? = null) {
-        if (openingFiles) return
-        val shared = liveTransport(profile.id)?.let { it as? SshTransport }?.sharedClient()
-        val auth = RemoteFilesLauncher.authentication(profile, typedPassword)
-        if (auth == null && shared == null) {
-            askPassword(profile)
-            return
-        }
-        openingFiles = true
-        Toast.makeText(this, getString(R.string.om_remote_files_opening, profile.displayName), Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            val result = runCatching { RemoteFilesLauncher.resolveStartDirectory(profile, auth, null, shared) }
-            openingFiles = false
-            if (isFinishing || isDestroyed) return@launch
-            result.onSuccess { dir ->
-                RemoteProfileStore.markUsed(this@ConnectionsActivity, profile.id)
-                if (me.zhanghai.android.files.BuildConfig.DEBUG) {
-                    android.util.Log.i("OMRemoteFiles", "SFTP from card ${profile.displayName} shared=${shared != null} dir=$dir")
-                }
-                startActivity(RemoteFilesLauncher.explorerIntent(dir))
-            }.onFailure { e ->
-                android.util.Log.w("OMRemoteFiles", "Opening the server files failed", e)
-                MaterialAlertDialogBuilder(this@ConnectionsActivity)
-                    .setTitle(R.string.om_remote_files_error_title)
-                    .setMessage(RemoteFilesLauncher.describeError(this@ConnectionsActivity, profile, e))
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show()
-            }
-        }
-    }
-
-    private fun askPassword(profile: RemoteProfile) {
-        val input = android.widget.EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            hint = getString(R.string.om_remote_password_hint)
-        }
-        val box = android.widget.FrameLayout(this).apply {
-            val pad = (20 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-            addView(input)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.om_remote_password_title, profile.endpoint))
-            .setView(box)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                input.text.toString().takeIf { it.isNotEmpty() }?.let { openFiles(profile, it) }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        input.requestFocus()
-    }
+    private val filesOpener = RemoteFilesOpener(this) { startActivity(RemoteFilesLauncher.explorerIntent(it)) }
 
     private fun showServerMenu(anchor: View, storage: Storage) {
         val popup = PopupMenu(this, anchor)
@@ -459,12 +408,14 @@ class ConnectionsActivity : AppActivity() {
             Intent(context, ConnectionsActivity::class.java).putExtra(EXTRA_OPEN_ADD, openAdd)
 
         private fun applyType(tile: View, icon: ImageView, type: ConnectionType) {
-            tile.background = GradientDrawable().apply {
+            val style = UiIconStyles.current
+            val isBare = UiIconStyles.hidesTiles(style)
+            tile.background = if (isBare) null else GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 14f * tile.resources.displayMetrics.density
                 setColor(type.color and 0x00FFFFFF or 0x2E000000)
             }
-            icon.setImageResource(type.iconRes)
+            icon.setImageResource(UiIconStyles.lineIcon(type.iconRes, style) ?: type.iconRes)
             icon.imageTintList = ColorStateList.valueOf(type.color)
         }
 

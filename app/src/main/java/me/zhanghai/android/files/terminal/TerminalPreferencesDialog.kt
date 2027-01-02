@@ -6,7 +6,9 @@
 package me.zhanghai.android.files.terminal
 
 import android.app.Dialog
+import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -18,14 +20,28 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
 import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java8.nio.file.Path
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.ui.bindToLifecycle
+import me.zhanghai.android.files.viewer.text.FontFiles
 
 class TerminalPreferencesDialog : DialogFragment() {
 
     var onSettingsChanged: (() -> Unit)? = null
+
+    private var textFontValue: TextView? = null
+
+    private val pickFont = registerForActivityResult(FileListActivity.OpenFileContract()) { path ->
+        path?.let(::importFont)
+    }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val ctx = requireContext()
@@ -85,6 +101,28 @@ class TerminalPreferencesDialog : DialogFragment() {
                     if (path.isNotEmpty()) {
                         TerminalSettings.setStartPath(ctx, path)
                         textStartPathValue.text = path
+                        onSettingsChanged?.invoke()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+
+        // Font click
+        textFontValue = container.findViewById(R.id.textFontValue)
+        updateFontValue(ctx)
+        container.findViewById<View>(R.id.layoutFont).setOnClickListener {
+            val fonts = TerminalFonts.ALL
+            val names = fonts.map { fontName(ctx, it, R.string.om_editor_font_custom) }.toTypedArray()
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.terminal_pref_font)
+                .setSingleChoiceItems(names, fonts.indexOf(TerminalSettings.getFont(ctx))) { dialog, which ->
+                    dialog.dismiss()
+                    if (fonts[which] == TerminalFonts.CUSTOM) {
+                        pickFont.launch(listOf(MimeType.ANY))
+                    } else {
+                        TerminalSettings.setFont(ctx, fonts[which])
+                        updateFontValue(ctx)
                         onSettingsChanged?.invoke()
                     }
                 }
@@ -169,6 +207,36 @@ class TerminalPreferencesDialog : DialogFragment() {
         return builder.create().bindToLifecycle(this)
     }
 
+    private fun fontName(context: Context, font: String, custom: Int): String = context.getString(
+        when (font) {
+            TerminalFonts.SYSTEM -> R.string.om_editor_font_system_mono
+            TerminalFonts.CUSTOM -> custom
+            else -> R.string.terminal_pref_font_default
+        }
+    )
+
+    private fun updateFontValue(context: Context) {
+        textFontValue?.text = fontName(context, TerminalSettings.getFont(context), R.string.om_editor_font_custom_name)
+    }
+
+    private fun importFont(path: Path) {
+        val context = requireContext().applicationContext
+        lifecycleScope.launch {
+            val file = TerminalFonts.customFile(context)
+            val fixedWidth = withContext(Dispatchers.IO) {
+                if (FontFiles.copy(path, file)) TerminalFonts.isFixedWidth(Typeface.createFromFile(file)) else null
+            }
+            if (fixedWidth == null) {
+                Toast.makeText(context, R.string.om_editor_font_invalid, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            TerminalSettings.setFont(context, TerminalFonts.CUSTOM)
+            updateFontValue(context)
+            onSettingsChanged?.invoke()
+            if (!fixedWidth) Toast.makeText(context, R.string.om_term_font_not_mono, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun applyCardTheme(container: View, palette: OpenManagerPalette) {
         val density = resources.displayMetrics.density
         val strokePx = (1f * density).toInt().coerceAtLeast(1)
@@ -202,5 +270,6 @@ class TerminalPreferencesDialog : DialogFragment() {
             container.findViewById<TextView>(id)?.setTextColor(palette.accentColor)
         }
         container.findViewById<TextView>(R.id.textFontSizeValue)?.setTextColor(palette.accentColor)
+        container.findViewById<TextView>(R.id.textFontValue)?.setTextColor(palette.accentColor)
     }
 }

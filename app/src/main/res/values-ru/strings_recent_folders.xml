@@ -3,4 +3,8 @@
     <string name="om_recent_folders">Недавние папки</string>
     <string name="om_recent_folders_all">Все недавние папки</string>
     <string name="om_recent_folders_clear">Очистить недавние</string>
+    <string name="settings_show_recent_folders_sidebar_title">Недавние папки в боковой панели</string>
+    <string name="settings_show_recent_folders_sidebar_summary">Если выключить, они останутся в окне «Перейти по пути».</string>
+    <string name="settings_show_top_back_button_title">Кнопка «Назад» в верхней панели</string>
+    <string name="settings_show_top_back_button_summary">Стрелка для перехода в родительскую папку. Если выключить, строка «..», нижняя панель и жест «Назад» продолжат работать.</string>
 </resources>

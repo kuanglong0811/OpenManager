@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_quick_access">Быстрый доступ</string>
+    <string name="om_quick_access_added">%1$s добавлен в боковую панель</string>
+    <string name="om_quick_access_removed">%1$s убран из боковой панели</string>
+    <string name="om_quick_access_remove">Убрать из быстрого доступа</string>
+</resources>

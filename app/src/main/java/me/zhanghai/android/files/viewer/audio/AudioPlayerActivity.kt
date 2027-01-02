@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
@@ -33,6 +34,8 @@ import androidx.core.view.isVisible
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -58,6 +61,7 @@ import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.util.Haptics
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.showToast
+import me.zhanghai.android.files.viewer.audio.SongFiles.onlineCover
 import me.zhanghai.android.files.viewer.video.formatSpeed
 import me.zhanghai.android.files.viewer.video.formatTime
 import java.util.Locale
@@ -65,7 +69,7 @@ import java.util.Locale
 /**
  * The music player: the cover or the lyrics of the song, the controls and the queue. The music
  * itself plays in [MusicService], so it goes on in the background (notification, lock screen, the bar
- * of the file list) when this is closed with Back or the arrow; ✕ stops it. The songs are the audio
+ * of the file list) when this is closed with Back, the arrow or a swipe down; ✕ stops it. The songs are the audio
  * files of the folder, as in MT's player (user request).
  */
 class AudioPlayerActivity : AppActivity() {
@@ -86,10 +90,13 @@ class AudioPlayerActivity : AppActivity() {
     private lateinit var sleepIcon: ImageView
     private lateinit var sleepText: TextView
     private lateinit var lyricsButton: ImageButton
+    private lateinit var favoriteButton: ImageButton
+    private lateinit var favoriteSpace: View
     private lateinit var pager: ViewPager2
     private lateinit var coverView: CoverView
     private lateinit var lyricsPage: LyricsPage
     private lateinit var queueSheet: MusicQueueSheet
+    private var swipeDown: SwipeDown? = null
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -125,7 +132,9 @@ class AudioPlayerActivity : AppActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (isUiAlive) showToast(getString(R.string.om_audio_open_error_format, error.errorCodeName))
+            // The service says it for the songs of a plugin, with the reason.
+            val isOnline = controller?.currentMediaItem?.let { OnlinePlayback.idOf(it) } != null
+            if (isUiAlive && !isOnline) showToast(getString(R.string.om_audio_open_error_format, error.errorCodeName))
         }
     }
 
@@ -150,6 +159,12 @@ class AudioPlayerActivity : AppActivity() {
         findViews()
         applyPalette()
         setListeners()
+        swipeDown = SwipeDown(this, root, palette.screenBg, ::canSwipeDown) {
+            leaveToIncomingFile()
+            // It is already out of sight.
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
         lyricsPage.setLyrics(null, 0)
         // Recreated (a rotation, another theme): what plays goes on, whatever this was opened with.
         connect(if (savedInstanceState == null) intent.extraPath else null)
@@ -200,6 +215,20 @@ class AudioPlayerActivity : AppActivity() {
         releaseController()
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        swipeDown?.onTouch(event) { super.dispatchTouchEvent(it) } == true || super.dispatchTouchEvent(event)
+
+    /** From the cover or anywhere above the seek bar. Not from the lyrics, that scroll. */
+    private fun canSwipeDown(x: Float, y: Float): Boolean {
+        val location = IntArray(2)
+        pager.getLocationInWindow(location)
+        val isOnPager = x >= location[0] && x < location[0] + pager.width &&
+            y >= location[1] && y < location[1] + pager.height
+        if (isOnPager) return pager.currentItem == PAGE_COVER
+        seekBar.getLocationInWindow(location)
+        return y < location[1]
+    }
+
     private fun findViews() {
         root = findViewById(R.id.audioRoot)
         titleText = findViewById(R.id.tvAudioTitle)
@@ -216,6 +245,8 @@ class AudioPlayerActivity : AppActivity() {
         sleepIcon = findViewById(R.id.ivAudioSleep)
         sleepText = findViewById(R.id.tvAudioSleep)
         lyricsButton = findViewById(R.id.btnAudioLyrics)
+        favoriteButton = findViewById(R.id.btnAudioFavorite)
+        favoriteSpace = findViewById(R.id.spaceAudioFavorite)
         pager = findViewById(R.id.audioPager)
         root.applyEdgeToEdgeInsets(applyTop = true, applyBottom = true, applyHorizontal = true)
         // For the marquee.
@@ -314,6 +345,12 @@ class AudioPlayerActivity : AppActivity() {
         findViewById<View>(R.id.btnAudioSleep).setOnClickListener { showSleepDialog() }
         lyricsButton.setOnClickListener {
             pager.currentItem = if (pager.currentItem == PAGE_LYRICS) PAGE_COVER else PAGE_LYRICS
+        }
+        favoriteButton.setOnClickListener {
+            val song = controller?.currentMediaItem?.let { OnlinePlayback.songOf(it) } ?: return@setOnClickListener
+            val source = OnlinePlayback.source ?: return@setOnClickListener
+            source.setFavorite(song, !source.isFavorite(song.id))
+            renderFavorite(song.id)
         }
         findViewById<View>(R.id.btnAudioQueue).setOnClickListener { queueSheet.show() }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -442,13 +479,24 @@ class AudioPlayerActivity : AppActivity() {
         val coverKey = mediaItem.mediaId to (artwork?.size ?: 0)
         if (coverKey != shownCover) {
             shownCover = coverKey
-            loadCover(artwork, MusicService.sourceUriOf(mediaItem))
+            loadCover(metadata, MusicService.sourceUriOf(mediaItem))
         }
         if (mediaItem.mediaId != shownLyrics) {
             shownLyrics = mediaItem.mediaId
-            loadLyrics(MusicService.sourceUriOf(mediaItem))
+            loadLyrics(mediaItem)
         }
+        renderFavorite(OnlinePlayback.idOf(mediaItem))
         renderProgress()
+    }
+
+    /** Only for the songs of a plugin, which keeps the favorites. */
+    private fun renderFavorite(id: String?) {
+        favoriteButton.isVisible = id != null
+        favoriteSpace.isVisible = id != null
+        if (id == null) return
+        val isFavorite = OnlinePlayback.source?.isFavorite(id) == true
+        favoriteButton.setImageResource(if (isFavorite) R.drawable.ic_favorite_24dp else R.drawable.ic_favorite_border_24dp)
+        renderButton(favoriteButton, isFavorite)
     }
 
     private fun TextView.setTextIfChanged(text: CharSequence) {
@@ -506,11 +554,13 @@ class AudioPlayerActivity : AppActivity() {
         renderButton(sleepIcon, timer != null)
     }
 
-    private fun loadCover(artwork: ByteArray?, sourceUri: String) {
+    private fun loadCover(metadata: MediaMetadata, sourceUri: String) {
         coverJob?.cancel()
         coverJob = lifecycleScope.launch {
             val sizePx = minOf(resources.displayMetrics.widthPixels, MAX_COVER_PX)
-            val cover = withContext(Dispatchers.IO) { SongFiles.loadCover(artwork, sourceUri, sizePx) }
+            val cover = withContext(Dispatchers.IO) {
+                SongFiles.loadCover(metadata.artworkData ?: metadata.onlineCover(applicationContext), sourceUri, sizePx)
+            }
             if (cover != null) {
                 coverView.setPadding(0, 0, 0, 0)
                 coverView.setBackgroundColor(Color.TRANSPARENT)
@@ -528,11 +578,20 @@ class AudioPlayerActivity : AppActivity() {
         }
     }
 
-    private fun loadLyrics(sourceUri: String) {
+    private fun loadLyrics(mediaItem: MediaItem) {
+        val sourceUri = MusicService.sourceUriOf(mediaItem)
         val embedded = MusicService.instance?.embeddedLyrics()
+        val song = OnlinePlayback.songOf(mediaItem)
+        val durationMs = controller?.duration?.takeIf { it != C.TIME_UNSET } ?: 0
         lyricsJob?.cancel()
+        // They take a while to come, and the ones of the song before are not these.
+        if (song != null) lyricsPage.setLyrics(null, 0)
+        // Their search needs to know how long the song is: it comes back when the tracks are known.
+        if (song != null && durationMs == 0L) return
         lyricsJob = lifecycleScope.launch {
-            val lyrics = withContext(Dispatchers.IO) { SongFiles.loadLyrics(sourceUri, embedded) }
+            val lyrics = withContext(Dispatchers.IO) {
+                if (song != null) embedded?.invoke() ?: OnlinePlayback.loadLyrics(song, durationMs) else SongFiles.loadLyrics(sourceUri, embedded)
+            }
             lyricsPage.setLyrics(lyrics, controller?.currentPosition ?: 0)
             Log.i(TAG, "Lyrics lines=${lyrics?.lines?.size ?: 0} synced=${lyrics?.isSynced ?: false}")
         }

@@ -156,6 +156,61 @@ fn seven_zip_round_trip() {
     assert_eq!(fs::read(out.join("x/small.txt")).unwrap(), b"hello");
 }
 
+/// Two files in one block and one in another, as 7-Zip with "encrypt file names" or without it.
+fn encrypted_seven_zip(path: &std::path::Path, names_too: bool, files: &[(&str, &[u8])]) {
+    use sevenz_rust2::{encoder_options::AesEncoderOptions, ArchiveEntry, ArchiveWriter, EncoderMethod};
+    let mut w = ArchiveWriter::create(path).unwrap();
+    w.set_content_methods(vec![AesEncoderOptions::new("clave ñ".into()).into(), EncoderMethod::LZMA2.into()]);
+    w.set_encrypt_header(names_too);
+    for (name, data) in files {
+        w.push_archive_entry(ArchiveEntry::new_file(name), Some(*data)).unwrap();
+    }
+    w.finish().unwrap();
+}
+
+#[test]
+fn encrypted_seven_zip_is_listed_and_read() {
+    use omextract::sevenz::{list, read_entry};
+    let dir = tmp("7zpw");
+    let big = noise(700_000, 9);
+    let files: [(&str, &[u8]); 3] = [("龙/a.txt", b"first"), ("龙/big.bin", &big), ("empty", b"")];
+    for names_too in [true, false] {
+        let src = dir.join(format!("{names_too}.7z"));
+        encrypted_seven_zip(&src, names_too, &files);
+
+        let missing = list(&src, None);
+        if names_too {
+            assert!(matches!(missing, Err(ExtractError::PasswordRequired)), "{missing:?}");
+            let wrong = list(&src, Some("no"));
+            assert!(matches!(wrong, Err(ExtractError::WrongPassword)), "{wrong:?}");
+        } else {
+            assert_eq!(missing.unwrap().len(), 3);
+        }
+        let listed = list(&src, Some("clave ñ")).unwrap();
+        for (name, data) in files {
+            let entry = listed.iter().find(|e| e.name == name).unwrap();
+            assert_eq!((entry.size, entry.is_dir), (data.len() as u64, false));
+            assert!(entry.is_encrypted || data.is_empty());
+            let mut out = Vec::new();
+            read_entry(&src, Some("clave ñ"), name, &mut out, &|| false).unwrap();
+            assert!(out == data, "{name}");
+        }
+        let read = |password, stopped: bool| read_entry(&src, password, "龙/big.bin", &mut Vec::new(), &|| stopped);
+        assert!(matches!(read(None, false), Err(ExtractError::PasswordRequired)));
+        assert!(matches!(read(Some("no"), false), Err(ExtractError::WrongPassword)));
+        assert!(matches!(read(Some("clave ñ"), true), Err(ExtractError::Cancelled)));
+
+        let out = dir.join(format!("out-{names_too}"));
+        assert!(matches!(run(&src, &out, &Options::default()), Err(ExtractError::PasswordRequired)));
+        let with = |p: &str| Options { password: Some(p.into()), ..Default::default() };
+        let wrong = run(&src, &out, &with("no"));
+        assert!(matches!(wrong, Err(ExtractError::WrongPassword)), "{wrong:?}");
+        assert!(!out.exists());
+        run(&src, &out, &with("clave ñ")).unwrap();
+        assert!(fs::read(out.join("龙/big.bin")).unwrap() == big);
+    }
+}
+
 #[test]
 fn passwords() {
     let dir = tmp("pw");

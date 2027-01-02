@@ -23,7 +23,9 @@ data class DuplicateFileItem(
     val size: Long,
     val lastModified: Long,
     val path: String,
-    var isMarkedForDeletion: Boolean = false
+    var isMarkedForDeletion: Boolean = false,
+    /** Of a picture or a video that only looks like the others. */
+    val resolution: String? = null
 ) {
     val name: String get() = file.name
     val formattedSize: String get() = formatBytes(size)
@@ -33,10 +35,17 @@ data class DuplicateFileItem(
 data class DuplicateGroup(
     val hash: String,
     val sizePerFile: Long,
-    val files: MutableList<DuplicateFileItem>
+    val files: MutableList<DuplicateFileItem>,
+    /** They look the same, but their files are not: each has its size. */
+    val isSimilar: Boolean = false
 ) {
     val totalCopies: Int get() = files.size
-    val wastedBytes: Long get() = (files.size - 1).coerceAtLeast(0) * sizePerFile
+    val wastedBytes: Long
+        get() = if (isSimilar) {
+            files.sumOf { it.size } - (files.maxOfOrNull { it.size } ?: 0)
+        } else {
+            (files.size - 1).coerceAtLeast(0) * sizePerFile
+        }
     val formattedWastedBytes: String get() = formatBytes(wastedBytes)
 }
 

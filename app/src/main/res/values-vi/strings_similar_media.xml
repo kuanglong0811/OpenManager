@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<resources>
+    <string name="om_dup_kind_same">Tệp giống hệt nhau</string>
+    <string name="om_dup_kind_similar">Ảnh và video tương tự</string>
+    <string name="om_dup_preview">Xem trước</string>
+    <string name="om_dup_similar_progress">Đang so sánh ảnh: %1$d trên %2$d…</string>
+    <string name="om_dup_similar_none">Không tìm thấy ảnh hoặc video tương tự</string>
+    <string name="om_dup_similar_found_format">%1$d ảnh hoặc video tương tự (tối đa %2$s)</string>
+    <string name="om_dup_similar_found_sub">Chưa đánh dấu mục nào. Chạm vào ảnh để so sánh với các ảnh khác trong nhóm, rồi đánh dấu những mục cần xóa.</string>
+    <string name="om_dup_similar_group_title">Nhóm #%1$d • %2$d tương tự (%3$s)</string>
+</resources>

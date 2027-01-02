@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.filelist.FileIconStyles
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
+import me.zhanghai.android.files.viewer.audio.SongFiles.onlineCover
 
 /**
  * The song playing, while looking at the files: it opens the player and has its main buttons. It
@@ -108,7 +109,7 @@ internal class MusicBar(private val activity: AppCompatActivity, private val roo
         if (key == shownCover) return
         val sizePx = cover.layoutParams.width
         val bitmap: Bitmap? = withContext(Dispatchers.IO) {
-            SongFiles.loadCover(artwork, MusicService.sourceUriOf(song.mediaItem), sizePx)
+            SongFiles.loadCover(artwork ?: song.metadata.onlineCover(activity), MusicService.sourceUriOf(song.mediaItem), sizePx)
         }
         shownCover = key
         if (bitmap != null) {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_background_color_title">Background color</string>
+    <string name="settings_background_color_summary">Gives a color to the panels, the side menu and the screens, and keeps how light they are. Black (AMOLED) stays black.</string>
+</resources>

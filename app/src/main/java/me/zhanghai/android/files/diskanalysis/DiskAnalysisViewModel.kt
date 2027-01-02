@@ -11,6 +11,10 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java8.nio.file.DirectoryIteratorException
+import java8.nio.file.LinkOption
+import java8.nio.file.Paths
+import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,9 +22,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.filelist.FolderVisitor
 import me.zhanghai.android.files.filelist.LocalFolderReader
+import me.zhanghai.android.files.provider.common.newDirectoryStream
+import me.zhanghai.android.files.provider.common.readAttributes
+import me.zhanghai.android.files.provider.linux.AppStoragePaths
+import me.zhanghai.android.files.provider.root.isFileServiceInUse
 import java.io.File
+import java.io.IOException
 
 /** Runs the analysis and keeps where the user is in its folders, also across rotations. */
 class DiskAnalysisViewModel : ViewModel() {
@@ -152,7 +162,39 @@ class DiskAnalysisViewModel : ViewModel() {
     private object LocalReader : DiskAnalyzer.Reader {
         override fun read(folder: String, visitor: FolderVisitor): Boolean {
             if (LocalFolderReader.isVirtual(folder)) return true
+            if (isOfAnotherApp(folder) && readAsExplorer(folder, visitor)) return true
             return LocalFolderReader.read(folder, visitor) && !hidesOtherApps(folder)
+        }
+
+        private fun isOfAnotherApp(folder: String): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            AppStoragePaths.isOfAnotherApp(folder, application.packageName)
+
+        /** With root or Shizuku, as the file list does (#77); false, and nothing visited, without them. */
+        private fun readAsExplorer(folder: String, visitor: FolderVisitor): Boolean {
+            val paths = try {
+                Paths.get(folder).newDirectoryStream().use { it.toList() }
+            } catch (_: IOException) {
+                return false
+            } catch (_: DirectoryIteratorException) {
+                return false
+            }
+            // Otherwise this is only what the app sees by itself.
+            if (!isFileServiceInUse) return false
+            for (path in paths) {
+                val attributes = try {
+                    path.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                } catch (_: IOException) {
+                    // Gone meanwhile.
+                    continue
+                }
+                val name = path.fileName.toString()
+                if (attributes.isDirectory) {
+                    visitor.onFolder(name)
+                } else {
+                    visitor.onFile(name, if (attributes.isRegularFile) attributes.size() else 0)
+                }
+            }
+            return true
         }
 
         /** Since Android 11 these list only what is of this app, without any error. */

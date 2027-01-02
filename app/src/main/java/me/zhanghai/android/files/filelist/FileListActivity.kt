@@ -60,7 +60,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.file.formatBinaryFileSize
-import me.zhanghai.android.files.file.formatSelectionSize
 import me.zhanghai.android.files.provider.common.createDirectories
 import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.provider.common.isDirectory
@@ -87,6 +86,11 @@ import me.zhanghai.android.files.settings.PerformanceModeManager
 import me.zhanghai.android.files.navigation.DrawerItems
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
+import me.zhanghai.android.files.terminal.remote.ConnectionsActivity
+import me.zhanghai.android.files.terminal.remote.RemoteFilesOpener
+import me.zhanghai.android.files.terminal.remote.RemoteProfile
+import me.zhanghai.android.files.terminal.remote.RemoteProfileEditActivity
+import me.zhanghai.android.files.terminal.remote.RemoteProfileStore
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.compat.getDescriptionCompat
 import me.zhanghai.android.files.compat.isPrimaryCompat
@@ -113,6 +117,7 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.showToast
+import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.viewer.audio.MusicBar
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
@@ -283,6 +288,10 @@ open class FileListActivity : AppActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (savedInstanceState == null && forwardFileOfOtherApp(intent)) {
+            finish()
+            return
+        }
         if (savedInstanceState == null && moveToOwnTask()) return
 
         setContentView(R.layout.file_list_activity)
@@ -519,6 +528,7 @@ open class FileListActivity : AppActivity() {
 
     override fun onDestroy() {
         jobRecheckHandler.removeCallbacks(jobRecheck)
+        selectionSize.cancel()
         // Leaving the explorer: its VPS file connections go too (a terminal keeps its own SSH).
         if (isFinishing && !isChangingConfigurations) {
             listOfNotNull(
@@ -555,6 +565,7 @@ open class FileListActivity : AppActivity() {
         refreshRootStatusOnResume()
         updateDrawerStats()
         updateDrawerPluginTools()
+        if (RemoteProfileStore.quickAccess(this) != shownQuickAccess) refreshCustomStoragesList()
         handleDemoIntent(intent)
         handleApktoolIntent(intent)
     }
@@ -587,6 +598,7 @@ open class FileListActivity : AppActivity() {
             if (status.isRootGranted && !wasGranted) {
                 withContext(Dispatchers.Main) {
                     updateDrawerStats()
+                    updateMainToolbarNavigationIcon()
                     val path = activeFragment.currentPath.toString()
                     if (path == "/" || path.startsWith("/data") || path.startsWith("/system")) {
                         activeFragment.reload()
@@ -596,8 +608,29 @@ open class FileListActivity : AppActivity() {
         }
     }
 
+    /**
+     * An app that does not say what the file is that it opens gets here as well, as if it was a folder,
+     * and its address cannot be listed (#70): what opens files takes care of it.
+     */
+    private fun forwardFileOfOtherApp(intent: Intent): Boolean {
+        if (!SmartOpenActivity.isAddressOfOtherApp(intent)) return false
+        startActivitySafe(
+            Intent(intent).setClass(this, SmartOpenActivity::class.java).apply {
+                // Only what allows to read it: the task is the one of this screen.
+                flags = intent.flags and
+                    (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                // It is still the other app that opens it.
+                if (!hasExtra(Intent.EXTRA_REFERRER)) {
+                    putExtra(Intent.EXTRA_REFERRER, referrer ?: android.net.Uri.parse("android-app://unknown"))
+                }
+            }
+        )
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (forwardFileOfOtherApp(intent)) return
         setIntent(intent)
         handleDemoIntent(intent)
         handleApktoolIntent(intent)
@@ -1134,10 +1167,13 @@ open class FileListActivity : AppActivity() {
         intent?.getStringExtra("DEMO_COPY_FROM")?.let { from ->
             val to = intent.getStringExtra("DEMO_COPY_TO") ?: return@let
             intent.removeExtra("DEMO_COPY_FROM")
-            val source = java8.nio.file.Paths.get(java.net.URI.create(from))
-            me.zhanghai.android.files.filejob.FileJobService.copy(
-                listOf(source), java8.nio.file.Paths.get(java.net.URI.create(to)), this
-            )
+            val sources = listOf(java8.nio.file.Paths.get(java.net.URI.create(from)))
+            val target = java8.nio.file.Paths.get(java.net.URI.create(to))
+            if (intent.getBooleanExtra("DEMO_COPY_MOVES", false)) {
+                me.zhanghai.android.files.filejob.FileJobService.move(sources, target, this)
+            } else {
+                me.zhanghai.android.files.filejob.FileJobService.copy(sources, target, this)
+            }
         }
         // E2E: extract a whole archive (the extract action of the file menu).
         intent?.getStringExtra("DEMO_EXTRACT")?.let { archive ->
@@ -2265,9 +2301,60 @@ open class FileListActivity : AppActivity() {
             layoutCustomStorages.addView(itemView)
         }
         if (Settings.SHOW_DUAL_APP_STORAGE.valueCompat) addDualAppStorages(addedPaths)
+        addQuickAccessServers()
         refreshDrawerBookmarks()
         applyDrawerPalette(OpenManagerPalette.from(this))
         logDrawerFit()
+    }
+
+    /** The SSH profiles in the side menu now, to redo them only on a change. */
+    private var shownQuickAccess: List<RemoteProfile> = emptyList()
+
+    private val quickAccessOpener = RemoteFilesOpener(this) { openInActivePanel(it) }
+
+    /**
+     * SSH profiles with "Quick access" (#61): a tap opens their files in the active panel, with the
+     * connection of their terminal if it is open. Showing them connects to nothing.
+     */
+    private fun addQuickAccessServers() {
+        val profiles = RemoteProfileStore.quickAccess(this)
+        shownQuickAccess = profiles
+        for (profile in profiles) {
+            val itemView = layoutInflater.inflate(R.layout.drawer_custom_storage_item, layoutCustomStorages, false)
+            applyAddedRowIcon(itemView, R.drawable.computer_icon_white_24dp)
+            itemView.findViewById<TextView>(R.id.tvStorageTitle).text = profile.displayName
+            itemView.findViewById<ProgressBar>(R.id.progressCustomStorage)?.isVisible = false
+            itemView.findViewById<TextView>(R.id.tvStorageSubtitle).text = profile.endpoint
+            itemView.setOnClickListener {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                RemoteProfileStore.get(this, profile.id)?.let { quickAccessOpener.open(it) }
+            }
+            itemView.setOnLongClickListener { anchor ->
+                showQuickAccessMenu(anchor, profile.id)
+                true
+            }
+            layoutCustomStorages.addView(itemView)
+        }
+    }
+
+    private fun showQuickAccessMenu(anchor: View, profileId: String) {
+        val popup = androidx.appcompat.widget.PopupMenu(this, anchor)
+        popup.menu.add(0, 1, 1, R.string.om_remote_open_ssh_terminal)
+        popup.menu.add(0, 2, 2, R.string.om_remote_profile_edit)
+        popup.menu.add(0, 3, 3, R.string.om_quick_access_remove)
+        popup.setOnMenuItemClickListener { item ->
+            val profile = RemoteProfileStore.get(this, profileId)
+            when (item.itemId) {
+                1 -> profile?.let { ConnectionsActivity.connect(this, it) }
+                2 -> startActivitySafe(RemoteProfileEditActivity.createIntent(this, profileId))
+                3 -> {
+                    RemoteProfileStore.setQuickAccess(this, profileId, false)
+                    refreshCustomStoragesList()
+                }
+            }
+            true
+        }
+        popup.show()
     }
 
     private fun addDualAppStorages(addedPaths: Set<String>) {
@@ -2416,7 +2503,11 @@ open class FileListActivity : AppActivity() {
         if (!::fragmentA.isInitialized || !::fragmentB.isInitialized || !activeFragment.isAdded) return
         activeFragment.recordPendingVisit()
         val current = runCatching { activeFragment.currentPath }.getOrNull()
-        val folders = RecentFolders.paths.filter { it != current }.take(MAX_DRAWER_RECENTS)
+        val folders = if (Settings.SHOW_RECENT_FOLDERS_SIDEBAR.valueCompat) {
+            RecentFolders.paths.filter { it != current }.take(MAX_DRAWER_RECENTS)
+        } else {
+            emptyList()
+        }
         val folded = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
             .getBoolean(KEY_DRAWER_RECENTS_FOLDED, true)
         findViewById<View>(R.id.tvDrawerRecentsHeader)?.isVisible = folders.isNotEmpty()
@@ -2474,6 +2565,7 @@ open class FileListActivity : AppActivity() {
         Settings.BOOKMARK_DIRECTORIES.observe(this) { refreshCustomStoragesList() }
         Settings.SHOW_BOOKMARKS_SIDEBAR.observe(this) { refreshCustomStoragesList() }
         Settings.SHOW_DUAL_APP_STORAGE.observe(this) { refreshCustomStoragesList() }
+        Settings.SHOW_TOP_BACK_BUTTON.observe(this) { updateMainToolbarNavigationIcon() }
     }
 
     /** Where the space goes in [path], the internal storage by default (#46). */
@@ -2955,7 +3047,10 @@ open class FileListActivity : AppActivity() {
     /** While files are selected the subtitle shows "Selected: n / m"; folder stats must not replace it. */
     private fun keepSelectionSubtitle(): Boolean {
         val count = activeFragment.selectedFiles.size
-        if (count == 0) return false
+        if (count == 0) {
+            selectionSize.cancel()
+            return false
+        }
         updateSelectionButtons(count)
         return true
     }
@@ -3024,18 +3119,32 @@ open class FileListActivity : AppActivity() {
         TooltipCompat.setTooltipText(btnDeleteSelection, getString(R.string.om_action_delete_selected))
         TooltipCompat.setTooltipText(btnMoreSelection, getString(R.string.om_more_options))
 
-        val totalSelectable = activeFragment.selectableItemCount
+        showSelectionStats(count)
+    }
+
+    /** "Selected: N / M · 1.20 GB · 4 folders": the size grows as the folders are measured. */
+    private fun showSelectionStats(count: Int) {
         val disk = getDiskStats()
-        val selected = getString(R.string.om_selected_stats_format, count, totalSelectable) +
-            " · " + selectionSizeText()
+        val size = SelectionSize.format(this, selectionSize.totalOf(activeFragment.selectedFiles))
+        val selected = getString(R.string.om_selected_stats_format, count, activeFragment.selectableItemCount) + " · " + size
         tvStatsSubtitle.text = if (disk.isNotEmpty()) "$selected  $disk" else selected
     }
 
-    /**
-     * Total size of the selected files, as the bar shows it next to "Selected: N / M". Folders are
-     * counted, not walked (that can take minutes on a big tree): "12 MB + 2 folders".
-     */
-    private fun selectionSizeText(): String = formatSelectionSize(this, activeFragment.selectedFiles)
+    // Many small folders are measured at once: the text changes at most ten times a second.
+    private val selectionSize by lazy {
+        SelectionSize {
+            if (!isSelectionSizeDue) {
+                isSelectionSizeDue = true
+                tvStatsSubtitle.postDelayed(showSelectionSize, 100)
+            }
+        }
+    }
+    private var isSelectionSizeDue = false
+    private val showSelectionSize = Runnable {
+        isSelectionSizeDue = false
+        val count = activeFragment.selectedFiles.size
+        if (count > 0 && !activeFragment.isPicking) showSelectionStats(count)
+    }
 
     /** In a short landscape window (a phone on its side) the bars are lower, for more file rows. */
     private val barHeightPx: Int by lazy {
@@ -3651,6 +3760,7 @@ open class FileListActivity : AppActivity() {
         Settings.NIGHT_MODE.observe(this) { applyVisualTheme() }
         Settings.BLACK_NIGHT_MODE.observe(this) { applyVisualTheme() }
         Settings.THEME_COLOR.observe(this) { applyVisualTheme() }
+        Settings.BACKGROUND_COLOR.observe(this) { applyVisualTheme() }
         Settings.MATERIAL_DESIGN_3.observe(this) { applyVisualTheme() }
         Settings.DUAL_PANEL_CONTRAST.observe(this) { applyVisualTheme() }
         Settings.FILE_ICON_STYLE.observe(this) {
@@ -4202,7 +4312,7 @@ open class FileListActivity : AppActivity() {
         val canNavigateUp = try { activeFragment.canNavigateUp } catch (e: Exception) { false }
 
         if (::btnMainBack.isInitialized) {
-            btnMainBack.visibility = if (!isSelection && canNavigateUp) View.VISIBLE else View.GONE
+            btnMainBack.isVisible = !isSelection && canNavigateUp && Settings.SHOW_TOP_BACK_BUTTON.valueCompat
         }
         updateForwardButton()
 
@@ -4641,6 +4751,7 @@ open class FileListActivity : AppActivity() {
                     bottomBarSelection.visibility = View.VISIBLE
                     updateSelectionButtons(count)
                 } else {
+                    selectionSize.cancel()
                     bottomBarNormal.visibility = View.VISIBLE
                     bottomBarSelection.visibility = View.GONE
                     updateTopBarInfo()
@@ -4767,6 +4878,14 @@ open class FileListActivity : AppActivity() {
     private var jobDialogId: Int? = null
     private var jobDialogProgress: com.google.android.material.progressindicator.LinearProgressIndicator? = null
     private var jobDialogText: TextView? = null
+    private var jobDialogFile: JobDialogFile? = null
+
+    /** The part of the dialog for the file that is being copied, above the one for all of them. */
+    private class JobDialogFile(
+        val part: View,
+        val name: TextView,
+        val bar: com.google.android.material.progressindicator.LinearProgressIndicator
+    )
     private val hiddenJobs = mutableSetOf<Int>()
 
     /**
@@ -4837,6 +4956,26 @@ open class FileListActivity : AppActivity() {
                 addView(bar)
                 addView(text)
             }
+            val fileName = TextView(this).apply {
+                setSingleLine()
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                setPadding(0, 0, 0, pad / 3)
+            }
+            val fileBar = com.google.android.material.progressindicator.LinearProgressIndicator(this).apply {
+                max = me.zhanghai.android.files.filejob.FileJobProgress.FileProgress.MAX
+            }
+            val filePart = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                isVisible = false
+                addView(fileName)
+                addView(fileBar)
+                addView(TextView(this@FileListActivity).apply {
+                    setText(R.string.om_job_total)
+                    setPadding(0, pad * 2 / 3, 0, pad / 3)
+                })
+            }
+            content.addView(filePart, 0)
+            jobDialogFile = JobDialogFile(filePart, fileName, fileBar)
             val jobId = job.jobId
             jobDialog = MaterialAlertDialogBuilder(this)
                 .setTitle(job.title)
@@ -4872,6 +5011,16 @@ open class FileListActivity : AppActivity() {
             }
         }
         jobDialogText?.text = job.text
+        jobDialogFile?.apply {
+            val file = job.file
+            part.isVisible = file != null
+            if (file != null) {
+                // Another file starts from the beginning: its bar does not go back little by little.
+                val isSame = name.text.toString() == file.name
+                if (!isSame) name.text = file.name
+                bar.setProgressCompat(file.permille, isSame)
+            }
+        }
     }
 
     private fun dismissJobDialog() {
@@ -4880,6 +5029,7 @@ open class FileListActivity : AppActivity() {
         jobDialogId = null
         jobDialogProgress = null
         jobDialogText = null
+        jobDialogFile = null
     }
 
     /** ⋮ > Search files: straight to the one search dialog (text search and duplicates have

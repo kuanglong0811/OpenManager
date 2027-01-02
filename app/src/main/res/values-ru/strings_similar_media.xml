@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<resources>
+    <string name="om_dup_kind_same">Одинаковые файлы</string>
+    <string name="om_dup_kind_similar">Похожие фото и видео</string>
+    <string name="om_dup_preview">Предпросмотр</string>
+    <string name="om_dup_similar_progress">Сравнение изображений: %1$d из %2$d…</string>
+    <string name="om_dup_similar_none">Похожих фото и видео не найдено</string>
+    <string name="om_dup_similar_found_format">Похожих фото и видео: %1$d (до %2$s)</string>
+    <string name="om_dup_similar_found_sub">Ничего не отмечено. Нажмите на изображение, чтобы сравнить его с другими в группе, и отметьте те, что нужно удалить.</string>
+    <string name="om_dup_similar_group_title">Группа №%1$d • похожих: %2$d (%3$s)</string>
+</resources>

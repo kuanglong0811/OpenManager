@@ -24,22 +24,32 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDialog
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.extensions.OmPluginActionUi
+import me.zhanghai.android.files.extensions.OmPluginCode
 import me.zhanghai.android.files.extensions.OmPluginManager
+import me.zhanghai.android.files.extensions.OmPluginScreenActivity
 import me.zhanghai.android.files.extensions.OmRunnerKind
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.fileSize
-import me.zhanghai.android.files.linux.OmToolUi
 import me.zhanghai.android.files.file.formatMtDate
-import me.zhanghai.android.files.file.formatSelectionSize
+import me.zhanghai.android.files.fileproperties.SelectionPropertiesDialogFragment
+import me.zhanghai.android.files.linux.OmToolUi
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.ui.dismissSafely
+import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
+import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.viewer.classfile.ClassFileActions
 import me.zhanghai.android.files.webaccess.WebAccessActivity
 
@@ -71,9 +81,10 @@ object MtFileMenuHelper {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_mt_file_menu, null)
         dialog.setContentView(view)
         dialog.bindToLifecycle(fragment.viewLifecycleOwner)
-        if (isSingleFile && !isArchivePath && !isBlockPartition && file.path.isLinuxPath) {
-            // Before the palette, which recolors these rows like the ones in the layout.
-            addPluginActions(fragment, file, view as LinearLayout, dialog)
+        // Before the palette, which recolors these rows like the ones in the layout.
+        if (!isBlockPartition) {
+            val isLocalFile = isSingleFile && !isArchivePath && file.path.isLinuxPath
+            addPluginActions(fragment, file.takeIf { isLocalFile }, targetFiles, view as LinearLayout, dialog)
         }
         OpenManagerPalette.from(context).applyToDialogSurface(view, cornerRadiusDp = 12f, strokeWidthDp = 1f)
 
@@ -119,9 +130,7 @@ object MtFileMenuHelper {
                     if (dateStr.isNotEmpty()) "$sizeStr • $dateStr" else sizeStr
                 }
             } else {
-                // Folders' own entry size is not their size: they are counted instead, as in the bar.
-                val sizeStr = formatSelectionSize(context, targetFiles)
-                context.getString(R.string.om_size_items_selected, sizeStr, targetFiles.size)
+                selectedSizeText(tvFileDetails, targetFiles)
             }
         }
 
@@ -286,13 +295,12 @@ object MtFileMenuHelper {
 
         // 7. Properties
         val btnProperties = view.findViewById<LinearLayout>(R.id.btnProperties)
-        if (!isSingleFile) {
-            btnProperties.alpha = 0.4f
-            btnProperties.isEnabled = false
-        } else {
-            btnProperties.setOnClickListener {
-                dialog.dismissSafely()
+        btnProperties.setOnClickListener {
+            dialog.dismissSafely()
+            if (isSingleFile) {
                 fragment.showPropertiesDialog(file)
+            } else {
+                SelectionPropertiesDialogFragment.show(targetFiles, fragment)
             }
         }
 
@@ -378,19 +386,36 @@ object MtFileMenuHelper {
      * One row per terminal action of the enabled plugins for this kind of file ("Run Python" on a
      * .py), above the usual ones. Without any, the menu gets no extra view.
      */
+    /** "1.20 GB · 4 folders": what the folders hold comes in [view] as it is measured, until the menu closes. */
+    private fun selectedSizeText(view: TextView, files: Collection<FileItem>): String {
+        val context = view.context
+        lateinit var size: SelectionSize
+        fun text(): String = context.getString(
+            R.string.om_size_items_selected, SelectionSize.format(context, size.totalOf(files)), files.size
+        )
+        size = SelectionSize { view.text = text() }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) = size.cancel()
+        })
+        return text()
+    }
+
     private fun addPluginActions(
         fragment: FileListFragment,
-        file: FileItem,
+        file: FileItem?,
+        targetFiles: FileItemSet,
         root: LinearLayout,
         dialog: AppCompatDialog
     ) {
-        val isDirectory = file.attributes.isDirectory
         // One row for each plugin: with several actions, it asks which.
-        val actions = (if (isDirectory) OmPluginManager.folderActions() else {
+        val actions = (if (file == null) emptyList() else if (file.attributes.isDirectory) OmPluginManager.folderActions() else {
             OmPluginManager.fileActionsFor(file.extension)
                 .filter { (_, action) -> action.runner.kind == OmRunnerKind.TERMINAL_COMMAND }
         }).groupBy({ it.first }, { it.second }).toList()
-        if (actions.isEmpty()) return
+        val senders = OmPluginManager.installedPlugins()
+            .filter { it.enabled && OmPluginCode.isSupported && OmPluginCode.sendsFiles(it.manifest.code) }.map { it.manifest }
+        if (actions.isEmpty() && senders.isEmpty()) return
         val context = root.context
         fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
@@ -401,7 +426,7 @@ object MtFileMenuHelper {
         val ripple = TypedValue().also {
             context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
         }.resourceId
-        for ((plugin, choices) in actions) {
+        fun addRow(icon: View, label: String, onClick: () -> Unit) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -409,19 +434,12 @@ object MtFileMenuHelper {
                 setBackgroundResource(ripple)
                 setOnClickListener {
                     dialog.dismissSafely()
-                    (fragment.activity as? androidx.appcompat.app.AppCompatActivity)?.let {
-                        OmPluginActionUi.choose(it, plugin, choices, file.path.toString())
-                    }
+                    onClick()
                 }
             }
-            row.addView(if (plugin.tool != null) OmToolUi.icon(context, plugin, 24) else ImageView(context).apply {
-                setImageResource(
-                    if (choices[0].icon == "terminal") R.drawable.terminal_icon_white_24dp else R.drawable.ic_perf_bolt_24dp
-                )
-                imageTintList = ColorStateList.valueOf(0xFFE0E0E0.toInt())
-            }, LinearLayout.LayoutParams(dp(22), dp(22)))
+            row.addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)))
             row.addView(TextView(context).apply {
-                text = OmPluginActionUi.menuTitle(context, plugin, choices)
+                text = label
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 setPaddingRelative(dp(12), 0, 0, 0)
@@ -430,10 +448,35 @@ object MtFileMenuHelper {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             rows.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         }
+        for (plugin in senders) {
+            val icon = ImageView(context).apply {
+                setImageResource(R.drawable.ic_mt_share)
+                imageTintList = ColorStateList.valueOf(0xFFE0E0E0.toInt())
+            }
+            addRow(icon, context.getString(R.string.om_plugin_send_with_format, plugin.name)) {
+                OmPluginScreenActivity.chosenFiles = targetFiles.map { it.path }
+                fragment.viewModel.clearSelectedFiles()
+                fragment.startActivitySafe(OmPluginScreenActivity.createIntent(context, plugin.id))
+            }
+        }
+        for ((plugin, choices) in actions) {
+            val icon = if (plugin.tool != null) OmToolUi.icon(context, plugin, 24) else ImageView(context).apply {
+                setImageResource(
+                    if (choices[0].icon == "terminal") R.drawable.terminal_icon_white_24dp else R.drawable.ic_perf_bolt_24dp
+                )
+                imageTintList = ColorStateList.valueOf(0xFFE0E0E0.toInt())
+            }
+            addRow(icon, OmPluginActionUi.menuTitle(context, plugin, choices)) {
+                (fragment.activity as? androidx.appcompat.app.AppCompatActivity)?.let {
+                    OmPluginActionUi.choose(it, plugin, choices, file!!.path.toString())
+                }
+            }
+        }
 
         // Above the grid of actions, the last child. Many plugins scroll in the space of 2.5 rows.
-        val section = if (actions.size <= 2) rows else ScrollView(context).apply { addView(rows) }
-        val height = if (actions.size <= 2) ViewGroup.LayoutParams.WRAP_CONTENT else dp(124)
+        val count = actions.size + senders.size
+        val section = if (count <= 2) rows else ScrollView(context).apply { addView(rows) }
+        val height = if (count <= 2) ViewGroup.LayoutParams.WRAP_CONTENT else dp(124)
         root.addView(
             section, root.childCount - 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
         )
@@ -747,6 +790,61 @@ object MtFileMenuHelper {
             toolVerifySignature.isVisible = false
         }
 
+        setUpHiddenTools(view) {
+            dialog.dismissSafely()
+            showToolsMenu(fragment, file, targetFiles)
+        }
         dialog.show()
+    }
+
+    /** Holding a tool takes it off the list, and holding the title brings them all back. */
+    private fun setUpHiddenTools(view: View, onRestored: () -> Unit) {
+        val context = view.context
+        val rows = view.findViewById<ViewGroup>(R.id.layoutTools).children.toList()
+        fun keyOf(row: View): String = context.resources.getResourceEntryName(row.id)
+        fun labelOf(row: View): CharSequence =
+            (row as ViewGroup).children.filterIsInstance<TextView>().first().text
+        val hidden = Settings.FILE_TOOLS_HIDDEN.valueCompat
+        for (row in rows) {
+            if (keyOf(row) in hidden) row.isVisible = false
+            if (!row.isEnabled) {
+                // A disabled view can't be held, and the tools that are never of use are these.
+                row.isEnabled = true
+                row.isClickable = false
+                ViewCompat.setAccessibilityDelegate(row, object : AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(
+                        host: View,
+                        info: AccessibilityNodeInfoCompat
+                    ) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.isEnabled = false
+                    }
+                })
+            }
+            row.setOnLongClickListener {
+                Settings.FILE_TOOLS_HIDDEN.putValue(Settings.FILE_TOOLS_HIDDEN.valueCompat + keyOf(row))
+                row.isVisible = false
+                context.showToast(context.getString(R.string.om_tools_hidden, labelOf(row)))
+                true
+            }
+        }
+        view.findViewById<View>(R.id.tvToolsTitle).setOnLongClickListener {
+            val names = Settings.FILE_TOOLS_HIDDEN.valueCompat.let { keys -> rows.filter { keyOf(it) in keys } }
+                .joinToString("\n") { "• ${labelOf(it)}" }
+            if (names.isEmpty()) {
+                context.showToast(R.string.om_tools_none_hidden)
+            } else {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.om_tools_restore_title)
+                    .setMessage(names)
+                    .setPositiveButton(R.string.om_tools_restore) { _, _ ->
+                        Settings.FILE_TOOLS_HIDDEN.putValue(emptySet())
+                        onRestored()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+            true
+        }
     }
 }

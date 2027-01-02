@@ -321,7 +321,7 @@ class SqliteViewerActivity : AppActivity() {
     }
 
     private fun applyPaletteTheme() {
-        if (palette.isDark && !palette.isAmoled) return
+        if (palette.isPlainDark) return
         findViewById<View>(R.id.rootSqlite)?.setBackgroundColor(palette.screenBg)
         toolbar.setBackgroundColor(palette.toolbarBg)
         toolbar.setTitleTextColor(palette.textPrimary)

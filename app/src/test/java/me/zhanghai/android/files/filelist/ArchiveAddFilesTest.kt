@@ -30,7 +30,7 @@ class ArchiveAddFilesTest {
         val copy = fragment.substring(fragment.indexOf("fun copyFilesTo("))
         assertTrue(copy.indexOf("copyIntoArchiveIfPossible(") < copy.indexOf("R.string.om_err_copy_into_archive"))
         assertTrue(fragment.contains("pasteState.copy && copyIntoArchiveIfPossible("))
-        assertTrue(fragment.contains("ArchiveWriteBack.addFiles(context, target, sources)"))
+        assertTrue(fragment.contains("ArchiveWriteBack.addFiles(context, target, sources, progress)"))
         assertTrue(fragment.contains("R.string.om_archive_added_apk_message"))
         val activity = File(main, "java/me/zhanghai/android/files/filelist/FileListActivity.kt").readText()
         assertTrue(activity.contains("ArchiveWriteBack.isSupported(opposite.currentPath)"))

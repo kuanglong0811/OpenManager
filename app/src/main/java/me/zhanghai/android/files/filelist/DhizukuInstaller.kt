@@ -345,6 +345,12 @@ object DhizukuInstaller {
 
 /** Installs with Dhizuku; if it can't, says why and goes on with [useNormalInstaller]. */
 fun FragmentActivity.installWithDhizuku(path: Path, useNormalInstaller: () -> Unit) {
+    ApkInstallHelper.confirmInstall(this, path.fileName.toString(), ApkInstallHelper.Installer.DHIZUKU) {
+        installWithDhizukuNow(path, useNormalInstaller)
+    }
+}
+
+private fun FragmentActivity.installWithDhizukuNow(path: Path, useNormalInstaller: () -> Unit) {
     runWithProgressDialog(
         title = getString(R.string.om_dhizuku_installing_title),
         initialMessage = getString(R.string.loading),

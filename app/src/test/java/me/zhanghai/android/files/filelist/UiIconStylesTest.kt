@@ -29,6 +29,7 @@ class UiIconStylesTest {
         assertEquals(UiIconStyles.SIMPLE, UiIconStyles.parse("3"))
         assertEquals(UiIconStyles.LINEAR, UiIconStyles.parse("4"))
         assertEquals(UiIconStyles.SATIN, UiIconStyles.parse("5"))
+        assertEquals(UiIconStyles.LINEAR_FULL, UiIconStyles.parse("6"))
     }
 
     @Test
@@ -171,7 +172,7 @@ class UiIconStylesTest {
         assertFalse(UiIconStyles.usesClassicGlyphs(UiIconStyles.LINEAR))
         val res = File("src/main/res").takeIf { it.isDirectory } ?: File("app/src/main/res")
         val drawn = File(res, "drawable").listFiles { f -> f.name.startsWith("uilucide_") }!!
-        assertEquals(29, drawn.size)
+        assertEquals(67, drawn.size)
         for (file in drawn) {
             val text = file.readText()
             // One stroke width everywhere, white (the app tints it), never a fill.
@@ -180,5 +181,41 @@ class UiIconStylesTest {
             assertFalse(file.name, text.contains("fillColor"))
             assertTrue(file.name, text.contains("#FFFFFFFF"))
         }
+    }
+
+    @Test
+    fun linearFullHasNoTilesAndALineIconForEveryGlyph() {
+        val full = UiIconStyles.LINEAR_FULL
+        for (style in 0..5) {
+            assertFalse(UiIconStyles.hidesTiles(style))
+            assertEquals(null, UiIconStyles.lineIcon(R.drawable.shield_icon_white_24dp, style))
+        }
+        assertTrue(UiIconStyles.hidesTiles(full))
+        assertTrue(UiIconStyles.isTintedLineStyle(full))
+        // The side bar and the bottom bar are those of Linear.
+        for (row in UiIconStyles.drawerRows) {
+            assertEquals(UiIconStyles.drawerIcon(row, UiIconStyles.LINEAR), UiIconStyles.drawerIcon(row, full))
+        }
+        // No screen with tiles shows a glyph of Classic among the line icons.
+        // Shizuku's own mark, already a line drawing of one color, and the preview of the classic folders.
+        val kept = setOf("ic_shizuku", "file_directory_icon")
+        val java = File("src/main/java").takeIf { it.isDirectory } ?: File("app/src/main/java")
+        val sources = listOf(
+            "settings/SettingsIconHelper.kt", "settings/SettingsFragment.kt",
+            "terminal/remote/ConnectionsActivity.kt", "storage/AddStorageDialogFragment.kt"
+        )
+        val preview = Regex("(ui|file)([a-z0-9]+)_|ui_style_|launcher_|omedit_|om_store_")
+        var checked = 0
+        for (source in sources) {
+            val text = File(java, "me/zhanghai/android/files/$source").readText()
+            for (match in Regex("R\\.drawable\\.([a-z0-9_]+)").findAll(text)) {
+                val name = match.groupValues[1]
+                if (name in kept || preview.matchesAt(name, 0) || name.startsWith("drawer_icon_circle")) continue
+                val glyph = R.drawable::class.java.getField(name).getInt(null)
+                assertTrue("$source: $name has no line icon", UiIconStyles.lineIcon(glyph, full) != null)
+                checked++
+            }
+        }
+        assertTrue("glyphs checked: $checked", checked > 100)
     }
 }

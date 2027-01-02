@@ -7,6 +7,8 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -130,6 +132,34 @@ object ApkInstallHelper {
     private fun playInstallerFlag(): String = installerPackage()?.let { "-i $it " } ?: ""
 
     /**
+     * The user of Android that OpenManager runs for. Without it `pm` installs for all of them: work
+     * profiles, second spaces and cloned apps too (#73).
+     */
+    private fun currentUser(): Int = android.os.Process.myUid() / 100_000
+
+    private fun userFlag(): String = "--user ${currentUser()} "
+
+    /** Runs [install], after asking when Settings say so and [installer] would not ask by itself. */
+    fun confirmInstall(context: Context, fileName: String, installer: Installer, install: () -> Unit) {
+        val name = when (installer) {
+            Installer.SHIZUKU -> "Shizuku"
+            Installer.ROOT -> "Root"
+            Installer.DHIZUKU -> "Dhizuku"
+            Installer.APP, Installer.SYSTEM -> null
+        }
+        if (name == null || !me.zhanghai.android.files.settings.Settings.DOUBLE_CONFIRMATION_APK.valueCompat) {
+            install()
+            return
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.install)
+            .setMessage("$fileName\n\n$name")
+            .setPositiveButton(R.string.install) { _, _ -> install() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
      * Copies the APK to [tmp], where the system can read it, installs it with [installCmd] and
      * removes the copy, also when the installation fails. Exits with the code of the installation.
      */
@@ -141,12 +171,47 @@ object ApkInstallHelper {
             "exit \$STATUS"
     }
 
+    /** Whether [apkFile] is this app: Android closes it in the middle of its own installation. */
+    private fun isThisApp(context: Context, apkFile: File): Boolean =
+        runCatching { context.packageManager.getPackageArchiveInfo(apkFile.path, 0)?.packageName }.getOrNull() == context.packageName
+
+    /**
+     * Installs this app itself with [script]. It goes on when Android closes the app, for which it
+     * leaves its session and the group of processes that are closed with it, and then opens [activity]
+     * again. While the app is still there, it waits for the result, as with any other.
+     */
+    fun buildSelfInstallScript(script: String, folder: String, activity: String): String {
+        val dir = folder.escapeShellArg()
+        val work = "for G in /sys/fs/cgroup/cgroup.procs /acct/cgroup.procs; do echo \$\$ > \$G; done 2>/dev/null\n" +
+            "${script.inSubshell()} > $dir/out 2>&1\n" +
+            "STATUS=\$?\n" +
+            "echo \$STATUS > $dir/status\n" +
+            "if [ \$STATUS = 0 ]; then sleep 1; am start -n ${activity.escapeShellArg()} >/dev/null 2>&1; fi\n" +
+            "sleep 5\n" +
+            "rm -rf $dir\n"
+        return "mkdir -p $dir && printf '%s' ${work.escapeShellArg()} > $dir/run.sh || exit 1\n" +
+            "\$(command -v setsid) sh $dir/run.sh </dev/null >/dev/null 2>&1 &\n" +
+            "N=0\n" +
+            "while [ ! -s $dir/status ] && [ \$N -lt 300 ]; do sleep 1; N=\$((N + 1)); done\n" +
+            "cat $dir/out\n" +
+            "exit \$(cat $dir/status || echo 1)"
+    }
+
+    /** [script], in the way that this app needs when [apkFile] is the app itself. */
+    private suspend fun forItself(context: Context, apkFile: File, script: String): String {
+        if (!isThisApp(context, apkFile)) return script
+        val activity = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component ?: return script
+        withContext(Dispatchers.Main) { Toast.makeText(context.applicationContext, R.string.om_self_install_notice, Toast.LENGTH_LONG).show() }
+        return buildSelfInstallScript(script, "/data/local/tmp/om_self_${System.currentTimeMillis()}", activity.flattenToString())
+    }
+
     fun buildMultiApkPmSessionScript(
         stagingDir: String,
         stagedFiles: List<Pair<String, Long>>,
         sdkInt: Int,
         asPlay: Boolean = false,
-        installer: String? = null
+        installer: String? = null,
+        user: Int? = null
     ): String {
         val escapedDir = stagingDir.escapeShellArg()
         if (stagedFiles.isEmpty()) {
@@ -156,7 +221,7 @@ object ApkInstallHelper {
         val grantPermFlag = if (sdkInt >= 23) " -g" else ""
         val bypassLowTargetFlag = if (sdkInt >= 34) " --bypass-low-target-sdk-block" else ""
         val installerName = validInstallerName(installer) ?: if (asPlay) "com.android.vending" else null
-        val flags = "-r -d -t$grantPermFlag$bypassLowTargetFlag${installerName?.let { " -i $it" } ?: ""}"
+        val flags = "-r -d -t$grantPermFlag$bypassLowTargetFlag${installerName?.let { " -i $it" } ?: ""}${user?.let { " --user $it" } ?: ""}"
 
         return buildString {
             append("CREATE_OUT=$(pm install-create ").append(flags).append(" 2>&1)\n")
@@ -218,26 +283,25 @@ object ApkInstallHelper {
     )
 
     /**
-     * Dhizuku or the app chosen in Settings; without them, Shizuku, then root, then the system: turning on only
-     * one of them in Settings puts it first.
+     * Dhizuku or the app chosen in Settings; without them, Shizuku, then root, then the system. The
+     * ones turned off in Settings are not used (#73).
      */
     internal fun chooseInstaller(
         hasShizuku: Boolean,
         hasRoot: Boolean,
-        prefersShizuku: Boolean,
-        prefersRoot: Boolean,
+        usesShizuku: Boolean,
+        usesRoot: Boolean,
         hasChosenApp: Boolean = false,
         hasChosenDhizuku: Boolean = false
     ): Installer = when {
         hasChosenDhizuku -> Installer.DHIZUKU
         hasChosenApp -> Installer.APP
-        hasRoot && prefersRoot && !prefersShizuku -> Installer.ROOT
-        hasShizuku -> Installer.SHIZUKU
-        hasRoot -> Installer.ROOT
+        hasShizuku && usesShizuku -> Installer.SHIZUKU
+        hasRoot && usesRoot -> Installer.ROOT
         else -> Installer.SYSTEM
     }
 
-    private fun stageFileItemToCache(
+    internal fun stageFileItemToCache(
         context: Context,
         file: FileItem,
         prefix: String,
@@ -339,7 +403,8 @@ object ApkInstallHelper {
                 stagedFiles = stagedSizes,
                 sdkInt = Build.VERSION.SDK_INT,
                 asPlay = installAsPlay(),
-                installer = installerPackage()
+                installer = installerPackage(),
+                user = currentUser()
             )
             val fullScript = buildString {
                 append(copyCommands.joinToString(" && "))
@@ -385,9 +450,9 @@ object ApkInstallHelper {
         val grantPermFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) "-g " else ""
         val bypassLowTargetFlag = if (Build.VERSION.SDK_INT >= 34) "--bypass-low-target-sdk-block " else ""
         // Flags: -r (replace existing), -d (allow downgrade), -t (allow test packages), -g (grant permissions)
-        val installCmd = "pm install -r -d -t $grantPermFlag$bypassLowTargetFlag${playInstallerFlag()}${targetTmpPath.escapeShellArg()}"
+        val installCmd = "pm install -r -d -t $grantPermFlag$bypassLowTargetFlag${playInstallerFlag()}${userFlag()}${targetTmpPath.escapeShellArg()}"
 
-        val script = buildApkPmScript(apkFile.absolutePath, targetTmpPath, installCmd)
+        val script = forItself(context, apkFile, buildApkPmScript(apkFile.absolutePath, targetTmpPath, installCmd))
 
         val result = try {
             Shell.cmd(script.inSubshell()).exec()
@@ -454,9 +519,9 @@ object ApkInstallHelper {
 
         val grantPermFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) "-g " else ""
         val bypassLowTargetFlag = if (Build.VERSION.SDK_INT >= 34) "--bypass-low-target-sdk-block " else ""
-        val installCmd = "pm install -r -d -t $grantPermFlag$bypassLowTargetFlag${playInstallerFlag()}${targetTmpPath.escapeShellArg()}"
+        val installCmd = "pm install -r -d -t $grantPermFlag$bypassLowTargetFlag${playInstallerFlag()}${userFlag()}${targetTmpPath.escapeShellArg()}"
 
-        val script = buildApkPmScript(apkFile.absolutePath, targetTmpPath, installCmd)
+        val script = forItself(context, apkFile, buildApkPmScript(apkFile.absolutePath, targetTmpPath, installCmd))
 
         val result = try {
             ShizukuShell.exec(script, timeoutSeconds = 60)

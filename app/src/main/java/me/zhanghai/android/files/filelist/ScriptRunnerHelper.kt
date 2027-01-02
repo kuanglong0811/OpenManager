@@ -1397,7 +1397,8 @@ object ScriptRunnerHelper {
         } else {
             val shell = if (isBashUsable) "bash" else "sh"
             execCmd = if (withRoot) {
-                rootScriptCommand(activity, scriptPath, shell, deadMan, dfroot, rule)
+                val rootShell = if (isBashUsable) TerminalExpansionManager.rootBash(activity) ?: "sh" else "sh"
+                rootScriptCommand(activity, scriptPath, rootShell, deadMan, dfroot, rule)
             } else {
                 if (OmSentinel.userPolicy(rule, root = false) != null) {
                     // The guard loads first (one question per command); the sentinel sees the rest.

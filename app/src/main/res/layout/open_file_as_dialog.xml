@@ -87,11 +87,12 @@
         android:layout_height="1dp"
         android:background="?attr/colorControlHighlight" />
 
-    <!-- 3-Column Tool Grid -->
+    <!-- 3-Column Tool Grid. With the weight it scrolls, and the buttons stay in view, when it does not fit. -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerView"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_weight="1"
         android:clipToPadding="false"
         android:overScrollMode="never"
         android:paddingStart="8dp"

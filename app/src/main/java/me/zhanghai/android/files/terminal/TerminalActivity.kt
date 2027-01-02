@@ -796,7 +796,7 @@ class TerminalActivity : AppActivity() {
             resources.displayMetrics
         ).roundToInt().coerceAtLeast(10)
         terminalView.setTextSize(fontSizePx)
-        terminalView.setTypeface(Typeface.MONOSPACE)
+        terminalView.setTypeface(TerminalFonts.typeface(this))
         tvZoomSize?.text = "${fontSizeSp}sp"
 
         val appPalette = OpenManagerPalette.from(this)

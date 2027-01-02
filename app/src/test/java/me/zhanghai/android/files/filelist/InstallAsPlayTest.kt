@@ -32,4 +32,11 @@ class InstallAsPlayTest {
         assertTrue(src.split(command).size - 1 == 2)
         assertTrue(src.contains("asPlay = installAsPlay()"))
     }
+
+    /** Without a user, pm installs for all those of the phone (#73). */
+    @Test
+    fun installsAreOnlyForOneUser() {
+        val script = ApkInstallHelper.buildMultiApkPmSessionScript("/data/local/tmp/x", staged, 35, user = 10)
+        assertTrue(script.contains("pm install-create -r -d -t -g --bypass-low-target-sdk-block --user 10 2>&1"))
+    }
 }

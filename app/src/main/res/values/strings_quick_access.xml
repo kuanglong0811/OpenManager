@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_quick_access">Quick access</string>
+    <string name="om_quick_access_added">%1$s added to the side bar</string>
+    <string name="om_quick_access_removed">%1$s removed from the side bar</string>
+    <string name="om_quick_access_remove">Remove from quick access</string>
+</resources>

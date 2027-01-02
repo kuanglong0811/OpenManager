@@ -3,13 +3,13 @@
 use crate::safe::{self, DirCache};
 use crate::volumes::VolumeReader;
 use crate::{read_error, run_workers, write_error, Ctx, ExtractError, Progress, BUF_SIZE, STREAM_BUF_SIZE};
-use sevenz_rust2::{ArchiveReader, EntryDecision, Error as SzError, Password};
+use sevenz_rust2::{Archive, ArchiveReader, BlockDecoder, EncoderMethod, EntryDecision, Error as SzError, Password};
 use std::fs;
-use std::io::{BufReader, Read, Seek};
+use std::io::{self, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const FILE_ATTRIBUTE_UNIX_EXTENSION: u32 = 0x8000;
 
@@ -31,19 +31,159 @@ fn map_error(e: SzError) -> ExtractError {
 /// each piece is held whole, packed and unpacked, in vectors that abort the process when they
 /// cannot grow. A stream without resets is a single piece, so a 3 GB archive went to RAM; and
 /// 7-Zip's own pieces are four dictionaries long (64 MB and up), several of them at a time.
-fn open_streaming<R: Read + Seek>(source: R, password: Password) -> Result<ArchiveReader<R>, SzError> {
-    let mut reader = ArchiveReader::new(source, password)?;
+fn open_streaming<R: Read + Seek>(mut source: R, password: Option<&str>) -> Result<ArchiveReader<R>, ExtractError> {
+    let archive = read_list(&mut source, password)?;
+    let mut reader = ArchiveReader::from_archive(archive, source, password_of(password));
     reader.set_thread_count(1);
     Ok(reader)
 }
 
+fn password_of(password: Option<&str>) -> Password {
+    match password {
+        Some(p) => Password::from(p),
+        None => Password::empty(),
+    }
+}
+
+/// One line of the list of an archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    pub size: u64,
+    pub mtime_ms: Option<i64>,
+    pub is_dir: bool,
+    pub is_encrypted: bool,
+    pub unix_mode: Option<u32>,
+}
+
+/// Whether the data of a file is encrypted.
+fn is_encrypted(archive: &Archive, file_index: usize) -> bool {
+    archive.stream_map.file_block_index.get(file_index).copied().flatten().is_some_and(|block| {
+        archive.blocks[block].coders.iter().any(|c| c.encoder_method_id() == EncoderMethod::ID_AES256_SHA256)
+    })
+}
+
+/// Damage and a wrong password look the same in encrypted data: both are noise once decoded.
+/// What the system says (a card taken out) is neither.
+fn blame_password(e: ExtractError, password: Option<&str>) -> ExtractError {
+    let is_noise = match &e {
+        ExtractError::Corrupt(_) | ExtractError::WrongPassword | ExtractError::PasswordRequired => true,
+        ExtractError::Io(e) => e.raw_os_error().is_none(),
+        _ => false,
+    };
+    match password {
+        _ if !is_noise => e,
+        Some(_) => ExtractError::WrongPassword,
+        None => ExtractError::PasswordRequired,
+    }
+}
+
+/// Reads the list of the archive, telling a wrong password from damage when it is encrypted.
+fn read_list<R: Read + Seek>(source: &mut R, password: Option<&str>) -> Result<Archive, ExtractError> {
+    Archive::read(source, &password_of(password)).map_err(|e| {
+        let e = map_error(e);
+        let needs_password = password.is_some()
+            && source.rewind().is_ok()
+            && matches!(Archive::read(source, &Password::empty()), Err(SzError::PasswordRequired));
+        if needs_password { blame_password(e, password) } else { e }
+    })
+}
+
+/// The files of an archive, whose list may be encrypted too ("encrypt file names").
+pub fn list(src: &Path, password: Option<&str>) -> Result<Vec<Listed>, ExtractError> {
+    let mut source = BufReader::with_capacity(STREAM_BUF_SIZE, VolumeReader::open(src).map_err(read_error)?);
+    let archive = read_list(&mut source, password)?;
+    Ok(archive
+        .files
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| !e.is_anti_item)
+        .map(|(i, e)| Listed {
+            name: e.name.clone(),
+            size: if e.is_directory { 0 } else { e.size },
+            mtime_ms: e.has_last_modified_date.then(|| millis(SystemTime::from(e.last_modified_date))),
+            is_dir: e.is_directory,
+            is_encrypted: is_encrypted(&archive, i),
+            unix_mode: unix_mode(e.has_windows_attributes, e.windows_attributes),
+        })
+        .collect())
+}
+
+fn millis(time: SystemTime) -> i64 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_millis() as i64,
+        Err(e) => -(e.duration().as_millis() as i64),
+    }
+}
+
+fn unix_mode(has_attributes: bool, attributes: u32) -> Option<u32> {
+    (has_attributes && attributes & FILE_ATTRIBUTE_UNIX_EXTENSION != 0).then_some(attributes >> 16)
+}
+
+/// Writes the first file called `name` to `out`. `stopped` is asked while what comes before it in
+/// its block is decoded, which writes nothing.
+pub fn read_entry(
+    src: &Path,
+    password: Option<&str>,
+    name: &str,
+    out: &mut dyn Write,
+    stopped: &dyn Fn() -> bool,
+) -> Result<(), ExtractError> {
+    let mut source = BufReader::with_capacity(STREAM_BUF_SIZE, VolumeReader::open(src).map_err(read_error)?);
+    let key = password_of(password);
+    let archive = read_list(&mut source, password)?;
+    let index = archive
+        .files
+        .iter()
+        .position(|e| !e.is_directory && !e.is_anti_item && e.name == name)
+        .ok_or_else(|| ExtractError::Corrupt(format!("no entry {name}")))?;
+    let Some(block) = archive.stream_map.file_block_index[index] else {
+        return Ok(());
+    };
+    let wanted: *const _ = &archive.files[index];
+    let mut buf = vec![0u8; BUF_SIZE];
+    let mut ours: Option<ExtractError> = None;
+    // One thread: see open_streaming.
+    let result = BlockDecoder::new(1, block, &archive, &key, &mut source).for_each_entries(&mut |entry, data| {
+        let found = std::ptr::eq(entry, wanted);
+        loop {
+            if stopped() {
+                ours = Some(ExtractError::Cancelled);
+                return Ok(false);
+            }
+            let n = match data.read(&mut buf) {
+                Ok(0) => return Ok(!found),
+                Ok(n) => n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    ours = Some(read_error(e));
+                    return Ok(false);
+                }
+            };
+            if found {
+                if let Err(e) = out.write_all(&buf[..n]) {
+                    ours = Some(if e.kind() == io::ErrorKind::BrokenPipe {
+                        ExtractError::Cancelled
+                    } else {
+                        write_error(e)
+                    });
+                    return Ok(false);
+                }
+            }
+        }
+    });
+    let error = match (ours, result) {
+        (Some(e), _) => e,
+        (None, Err(e)) => map_error(e),
+        (None, Ok(_)) => return Ok(()),
+    };
+    Err(if is_encrypted(&archive, index) { blame_password(error, password) } else { error })
+}
+
 pub fn extract(src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool) -> Result<(), ExtractError> {
     let file = VolumeReader::open(src).map_err(read_error)?;
-    let password = match &ctx.opts.password {
-        Some(p) => Password::from(p.as_str()),
-        None => Password::empty(),
-    };
-    let reader = open_streaming(BufReader::with_capacity(STREAM_BUF_SIZE, file), password).map_err(map_error)?;
+    let password = ctx.opts.password.as_deref();
+    let reader = open_streaming(BufReader::with_capacity(STREAM_BUF_SIZE, file), password)?;
     let (files, total) = reader
         .archive()
         .files
@@ -74,6 +214,7 @@ fn unpack<R: Read + Seek>(reader: &mut ArchiveReader<R>, ctx: &Ctx) -> Result<()
     let mut buf = vec![0u8; BUF_SIZE];
     // Our own error, carried out of the decoder's callback.
     let mut ours: Option<ExtractError> = None;
+    let has_encrypted = (0..reader.archive().files.len()).any(|i| is_encrypted(reader.archive(), i));
     let result = reader.for_each_entries_with_decision(|entry, data| {
         if ctx.stopped() {
             ours = Some(ctx.stop_error());
@@ -97,11 +238,7 @@ fn unpack<R: Read + Seek>(reader: &mut ArchiveReader<R>, ctx: &Ctx) -> Result<()
                 }
                 return Ok(());
             }
-            let unix_mode = if entry.has_windows_attributes && entry.windows_attributes & FILE_ATTRIBUTE_UNIX_EXTENSION != 0 {
-                Some(entry.windows_attributes >> 16)
-            } else {
-                None
-            };
+            let unix_mode = unix_mode(entry.has_windows_attributes, entry.windows_attributes);
             if let Some(m) = unix_mode {
                 if m & libc::S_IFMT as u32 == libc::S_IFLNK as u32 {
                     let mut target = Vec::new();
@@ -134,7 +271,10 @@ fn unpack<R: Read + Seek>(reader: &mut ArchiveReader<R>, ctx: &Ctx) -> Result<()
             if let Err(e) = ctx.copy(data, &mut out, &mut buf, true) {
                 drop(out);
                 let _ = fs::remove_file(&path);
-                return Err(e);
+                // Nothing came out right yet: it is the password, not damage halfway.
+                let first = ctx.counts.files.load(Ordering::Relaxed) == 0;
+                let password = ctx.opts.password.as_deref();
+                return Err(if has_encrypted && first { blame_password(e, password) } else { e });
             }
             let mtime = if entry.has_last_modified_date {
                 Some(SystemTime::from(entry.last_modified_date))
@@ -223,7 +363,7 @@ mod tests {
     fn a_big_lzma2_stream_is_never_held_in_memory() {
         let read = Rc::new(Cell::new(0));
         let source = Counted { inner: Cursor::new(archive()), read: read.clone() };
-        let mut reader = open_streaming(source, Password::empty()).unwrap();
+        let mut reader = open_streaming(source, None).unwrap();
         let held = held_before_first_byte(&mut reader, &read);
         assert!(held < 1 << 20, "{held} bytes read ahead");
 

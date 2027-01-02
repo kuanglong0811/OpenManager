@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.viewer.audio
 
+import androidx.media3.common.MediaMetadata
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -102,6 +103,9 @@ internal object SongFiles {
             }
             output.toByteArray()
         }
+
+    /** The picture of a song that is not a file. Off the main thread. */
+    fun MediaMetadata.onlineCover(context: Context): ByteArray? = OnlinePlayback.loadCover(context, this)
 
     /** The picture in the song, or the one of its folder, of about [sizePx]. */
     fun loadCover(artwork: ByteArray?, sourceUri: String, sizePx: Int): Bitmap? {

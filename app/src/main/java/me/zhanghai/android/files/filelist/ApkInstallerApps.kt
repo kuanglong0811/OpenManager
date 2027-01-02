@@ -31,11 +31,13 @@ object ApkInstallerApps {
     @Suppress("DEPRECATION")
     private val ACTIONS = listOf(Intent.ACTION_INSTALL_PACKAGE, Intent.ACTION_VIEW)
 
-    fun isAppChosen(): Boolean = chosen().let { it.isNotEmpty() && it != DHIZUKU }
+    fun isAppChosen(): Boolean = isApp(chosen())
+
+    private fun isApp(packageName: String): Boolean = packageName.isNotEmpty() && packageName != DHIZUKU
 
     fun isDhizukuChosen(): Boolean = chosen() == DHIZUKU
 
-    private fun chosen(): String = Settings.APK_INSTALLER_APP.valueCompat.trim()
+    internal fun chosen(): String = Settings.APK_INSTALLER_APP.valueCompat.trim()
 
     /** The other apps that say that they install an APK, each of them once. */
     fun find(context: Context): List<App> {
@@ -61,31 +63,29 @@ object ApkInstallerApps {
     }
 
     /** Whether the chosen app opens a file with this name; most of them only take plain APKs. */
-    fun canInstall(context: Context, fileName: String): Boolean =
-        isAppChosen() && findIntent(context, sampleUri(context, fileName), fileName) != null
+    fun canInstall(context: Context, fileName: String, packageName: String = chosen()): Boolean =
+        isApp(packageName) && findIntent(context, sampleUri(context, fileName), fileName, packageName) != null
 
     /** For the chosen app, or for the system if none is chosen or it was uninstalled. */
-    fun createIntent(context: Context, uri: Uri, fileName: String): Intent {
-        if (isAppChosen()) {
-            findIntent(context, uri, fileName)?.let { return it }
-            warnIfMissing(context)
+    fun createIntent(context: Context, uri: Uri, fileName: String, packageName: String = chosen()): Intent {
+        if (isApp(packageName)) {
+            findIntent(context, uri, fileName, packageName)?.let { return it }
+            warnIfMissing(context, packageName)
         }
         return uri.createInstallPackageIntent()
     }
 
-    fun warnIfMissing(context: Context) {
-        if (!isAppChosen()) {
+    fun warnIfMissing(context: Context, packageName: String = chosen()) {
+        if (!isApp(packageName)) {
             return
         }
-        val packageName = chosen()
         if (runCatching { context.packageManager.getPackageInfo(packageName, 0) }.isFailure) {
             context.showToast(context.getString(R.string.om_apk_installer_app_missing_format, packageName))
         }
     }
 
     /** With an action and a type that the app declares: since Android 13 it may get no others. */
-    private fun findIntent(context: Context, uri: Uri, fileName: String): Intent? {
-        val packageName = chosen()
+    private fun findIntent(context: Context, uri: Uri, fileName: String, packageName: String): Intent? {
         for (type in mimeTypes(fileName, packageName)) {
             for (action in ACTIONS) {
                 val intent = Intent(action)
@@ -117,9 +117,11 @@ object ApkInstallerApps {
             else -> "application/vnd.apks"
         }
         val types = listOf(ownType, "application/octet-stream", "application/zip")
-        val isSystemInstaller = packageName.endsWith(".packageinstaller")
+        val isSystemInstaller = isSystemInstaller(packageName)
         return if (isSystemInstaller) types else types + MimeType.APK.value
     }
+
+    internal fun isSystemInstaller(packageName: String): Boolean = packageName.endsWith(".packageinstaller")
 
     private fun sampleUri(context: Context, fileName: String): Uri =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

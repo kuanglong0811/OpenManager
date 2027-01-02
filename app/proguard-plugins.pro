@@ -5,9 +5,18 @@
 # bridge to the plugin r2-decompiler and what it answers.
 -keep class me.zhanghai.android.files.viewer.elf.R2* { public *; }
 -keep class me.zhanghai.android.files.viewer.elf.So* { public *; }
+# The columns of the music plugin say where to stop: it is the library that calls what they override.
+-keep class androidx.recyclerview.widget.SnapHelper { *; }
+-keep class androidx.recyclerview.widget.LinearSnapHelper { *; }
 
 # From here on, what --rules writes.
 
+-keep class androidx.recyclerview.widget.GridLayoutManager {
+    <init>(android.content.Context, int, int, boolean);
+}
+-keep class androidx.recyclerview.widget.LinearLayoutManager {
+    void setRecycleChildrenOnDetach(boolean);
+}
 -keep class kotlin.collections.ArraysKt* {
     byte[] copyOfRange(byte[], int, int);
     java.util.List drop(java.lang.Object[], int);
@@ -21,6 +30,7 @@
 -keep class kotlin.collections.CollectionsKt* {
     boolean addAll(java.util.Collection, java.lang.Iterable);
     java.util.List asReversed(java.util.List);
+    double averageOfLong(java.lang.Iterable);
     int collectionSizeOrDefault(java.lang.Iterable, int);
     boolean contains(java.lang.Iterable, java.lang.Object);
     java.util.List drop(java.lang.Iterable, int);
@@ -34,8 +44,10 @@
     java.lang.Object last(java.util.List);
     java.util.List listOf(java.lang.Object);
     java.util.List listOf(java.lang.Object[]);
+    java.lang.Double maxOrNull(java.lang.Iterable);
     java.util.List plus(java.util.Collection, java.lang.Iterable);
     java.util.List plus(java.util.Collection, java.lang.Object);
+    java.util.List shuffled(java.lang.Iterable);
     java.lang.Object single(java.util.List);
     java.util.List sorted(java.lang.Iterable);
     java.util.List sortedWith(java.lang.Iterable, java.util.Comparator);

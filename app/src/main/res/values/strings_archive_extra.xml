@@ -34,4 +34,5 @@
     </string-array>
     <string name="om_archive_split_size_error">Enter a size from 64 KB to 1 TB</string>
     <string name="om_archive_split_too_many_format">More than %1$d volumes would be needed: choose a bigger volume size</string>
+    <string name="om_archive_7z_encrypted_remote">This 7z is encrypted and can only be opened from the phone’s storage. Copy it to the phone first.</string>
 </resources>

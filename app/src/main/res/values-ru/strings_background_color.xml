@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_background_color_title">Цвет фона</string>
+    <string name="settings_background_color_summary">Окрашивает панели, боковое меню и экраны, сохраняя их яркость. Чёрный (AMOLED) остаётся чёрным.</string>
+</resources>

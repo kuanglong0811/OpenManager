@@ -17,7 +17,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -32,11 +31,7 @@ import androidx.appcompat.app.AppCompatDialogFragment
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import java8.nio.file.FileVisitResult
-import java8.nio.file.FileVisitor
-import java8.nio.file.Files
 import java8.nio.file.Path
-import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -49,6 +44,7 @@ import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileSize
 import me.zhanghai.android.files.file.isText
+import me.zhanghai.android.files.filejob.FolderCount
 import me.zhanghai.android.files.filelist.FileIconHelper
 import me.zhanghai.android.files.filelist.ScriptFileAccess
 import me.zhanghai.android.files.filelist.ScriptRunnerHelper
@@ -76,7 +72,6 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.show
 import me.zhanghai.android.files.util.viewModels
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
-import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -257,7 +252,7 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
             tvContents.setCompoundDrawablesRelativeWithIntrinsicBounds(statusDot, null, null, null)
             // Like MT Manager, the count and size grow while the walk runs instead of
             // showing "Calculating…" until it ends (issue #13).
-            fun showContents(folders: Int, files: Int, bytes: Long, done: Boolean = false) {
+            fun showContents(folders: Long, files: Long, bytes: Long, done: Boolean = false) {
                 if (!isAdded) return
                 val humanSize = bytes.asFileSize().formatHumanReadable(context)
                 tvContents.text = getString(R.string.om_props_folders_files_size, folders, files, humanSize)
@@ -267,58 +262,12 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
                 }
             }
             lifecycleScope.launch(Dispatchers.IO) {
-                val walkScope = this
-                var folderCount = 0
-                var fileCount = 0
-                var totalBytes = 0L
-                var lastShown = 0L
-                fun postProgress(folders: Int, files: Int, bytes: Long) {
-                    walkScope.launch(Dispatchers.Main) { showContents(folders, files, bytes) }
-                }
-                val native = me.zhanghai.android.files.filejob.NativeWalk.dirSize(path) { files, dirs, bytes ->
-                    if (isActive) postProgress(dirs.toInt(), files.toInt(), bytes)
+                val scope = this
+                val count = FolderCount.of(path) {
+                    scope.launch(Dispatchers.Main) { showContents(it.folders, it.files, it.bytes) }
                     isActive
                 }
-                if (native != null) {
-                    fileCount = native[0].toInt()
-                    folderCount = native[1].toInt()
-                    totalBytes = native[2]
-                } else try {
-                    Files.walkFileTree(path, object : FileVisitor<Path> {
-                        override fun preVisitDirectory(
-                            dir: Path,
-                            attrs: BasicFileAttributes
-                        ): FileVisitResult {
-                            if (dir != path) folderCount++
-                            return if (isActive) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
-                        }
-
-                        override fun visitFile(
-                            visited: Path,
-                            attrs: BasicFileAttributes
-                        ): FileVisitResult {
-                            fileCount++
-                            totalBytes += attrs.size()
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastShown >= PROGRESS_INTERVAL_MS) {
-                                lastShown = now
-                                postProgress(folderCount, fileCount, totalBytes)
-                            }
-                            return if (isActive) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
-                        }
-
-                        override fun visitFileFailed(
-                            visited: Path,
-                            exc: IOException
-                        ): FileVisitResult = FileVisitResult.CONTINUE
-
-                        override fun postVisitDirectory(
-                            dir: Path,
-                            exc: IOException?
-                        ): FileVisitResult = FileVisitResult.CONTINUE
-                    })
-                } catch (_: Throwable) {}
-                withContext(Dispatchers.Main) { showContents(folderCount, fileCount, totalBytes, done = true) }
+                withContext(Dispatchers.Main) { showContents(count.folders, count.files, count.bytes, done = true) }
             }
         } else {
             val sizeBytes = file.attributes.fileSize
@@ -582,7 +531,7 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
         val dialog = MaterialAlertDialogBuilder(context, theme)
             .setView(view)
             .create()
-        val windowBgColor = if (palette.isDark && !palette.isAmoled) {
+        val windowBgColor = if (palette.isPlainDark) {
             Color.parseColor("#303030")
         } else {
             palette.dialogBg
@@ -665,8 +614,6 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
     }
 
     companion object {
-        private const val PROGRESS_INTERVAL_MS = 150L
-
         fun show(file: FileItem, fragment: Fragment) {
             FilePropertiesDialogFragment().putArgs(Args(file)).show(fragment)
         }

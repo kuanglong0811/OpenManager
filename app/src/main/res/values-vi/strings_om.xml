@@ -264,6 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Biểu tượng hai tông sắc nét không nền và không khối giả 3D</string>
     <string name="settings_ui_icon_style_opt_4_desc">Biểu tượng nét gọn theo màu nhấn (Lucide, nét 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Ô màu đá phiến với hình vẽ nhiều màu, thanh dưới màu đồng</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Biểu tượng nét trong toàn bộ ứng dụng, cả Cài đặt và Kết nối: chỉ có biểu tượng, không nền và không viền</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Cổ điển (mặc định)</item>
         <item>3D</item>
@@ -271,6 +272,7 @@
         <item>Đơn giản</item>
         <item>Nét mảnh</item>
         <item>Satin</item>
+        <item>Nét mảnh Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>Mặc định</item>
@@ -1414,6 +1416,9 @@
     <string name="om_move_to_left_panel">Di chuyển sang khung trái</string>
     <plurals name="om_selected_size_folders">
         <item quantity="other">%1$s + %2$d thư mục</item>
+    </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="other">%1$d thư mục</item>
     </plurals>
     <string name="om_selected_stats_format">Đã chọn: %1$d / %2$d</string>
     <string name="om_path_copied">Đã sao chép đường dẫn</string>
@@ -3057,6 +3062,7 @@
     <string name="om_usb_uploading">Đang sao chép %1$d / %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Cài APK bằng</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root hoặc hệ thống)</string>
+    <string name="om_apk_installer_system">Trình cài đặt của hệ thống</string>
     <string name="om_apk_installer_app_missing_format">%1$s không còn được cài đặt: dùng trình cài đặt của hệ thống</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">sẵn sàng</string>

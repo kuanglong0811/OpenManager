@@ -79,23 +79,3 @@ fun formatBinaryFileSize(bytes: Long, short: Boolean = false): String {
         }
     }
 }
-
-/**
- * The size of [files] as the selection bar and the long-press menu show it. Folders are counted,
- * not walked (that takes minutes on a big tree), and their own entry size is not theirs: "12 MB +
- * 2 folders".
- */
-fun formatSelectionSize(context: Context, files: Iterable<FileItem>): String {
-    var bytes = 0L
-    var folders = 0
-    for (file in files) {
-        val attributes = file.attributes
-        if (attributes.isDirectory) folders++ else bytes += attributes.size().coerceAtLeast(0L)
-    }
-    val size = formatBinaryFileSize(bytes)
-    return if (folders == 0) {
-        size
-    } else {
-        context.getQuantityString(R.plurals.om_selected_size_folders, folders, size, folders)
-    }
-}

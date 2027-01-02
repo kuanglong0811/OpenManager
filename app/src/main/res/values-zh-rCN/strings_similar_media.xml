@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<resources>
+    <string name="om_dup_kind_same">完全相同的文件</string>
+    <string name="om_dup_kind_similar">相似的照片和视频</string>
+    <string name="om_dup_preview">预览</string>
+    <string name="om_dup_similar_progress">正在比较图片：%1$d / %2$d…</string>
+    <string name="om_dup_similar_none">未找到相似的照片或视频</string>
+    <string name="om_dup_similar_found_format">%1$d 个相似的照片或视频（最多 %2$s）</string>
+    <string name="om_dup_similar_found_sub">默认不勾选任何文件。点按图片可与同组的其他图片对比，然后勾选要删除的文件。</string>
+    <string name="om_dup_similar_group_title">第 %1$d 组 • %2$d 个相似（%3$s）</string>
+</resources>

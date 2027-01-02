@@ -459,7 +459,7 @@ object MtPermissionsHelper {
 
         dialog.setOnShowListener {
             val isDefaultDark = palette.isDark && !palette.isAmoled
-            val bgColor = if (isDefaultDark) Color.parseColor("#303030") else palette.dialogBg
+            val bgColor = if (palette.isPlainDark) Color.parseColor("#303030") else palette.dialogBg
             val titleColor = if (isDefaultDark) Color.WHITE else palette.textPrimary
             val posColor = if (isDefaultDark) Color.parseColor("#64B5F6") else palette.accentColor
             val negColor = if (isDefaultDark) Color.parseColor("#BDBDBD") else palette.textSecondary

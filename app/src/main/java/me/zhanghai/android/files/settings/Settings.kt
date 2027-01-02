@@ -147,6 +147,13 @@ object Settings {
             ThemeColor::class.java
         )
 
+    /** The first one is the background of the theme. */
+    val BACKGROUND_COLOR: SettingLiveData<ThemeColor> =
+        EnumSettingLiveData(
+            R.string.pref_key_background_color, R.string.pref_default_value_theme_color,
+            ThemeColor::class.java
+        )
+
     val MATERIAL_DESIGN_3: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_material_design_3, R.bool.pref_default_value_material_design_3
@@ -219,6 +226,11 @@ object Settings {
             OpenApkDefaultAction::class.java
         )
 
+    val DOUBLE_CONFIRMATION_APK: SettingLiveData<Boolean> = BooleanSettingLiveData(
+        R.string.pref_key_double_confirmation_apk,
+        R.bool.pref_default_value_double_confirmation_apk
+    )
+
     val USE_ROOT_INSTALL: SettingLiveData<Boolean> = BooleanSettingLiveData(
         R.string.pref_key_use_root_install,
         R.bool.pref_default_value_use_root_install
@@ -261,6 +273,12 @@ object Settings {
     val DRAWER_HIDDEN_ITEMS: SettingLiveData<Set<String>> = StringSetSettingLiveData(
         R.string.pref_key_drawer_hidden_items,
         R.array.pref_default_value_drawer_hidden_items
+    )
+
+    /** Entries of the Tools menu of a file that the user took off; see MtFileMenuHelper. */
+    val FILE_TOOLS_HIDDEN: SettingLiveData<Set<String>> = StringSetSettingLiveData(
+        R.string.pref_key_file_tools_hidden,
+        R.array.pref_default_value_file_tools_hidden
     )
 
     /** OM's own touch vibrations (selecting, long presses); see Haptics. */
@@ -448,6 +466,18 @@ object Settings {
         BooleanSettingLiveData(
             R.string.pref_key_show_bookmarks_sidebar,
             R.bool.pref_default_value_show_bookmarks_sidebar
+        )
+
+    val SHOW_RECENT_FOLDERS_SIDEBAR: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_show_recent_folders_sidebar,
+            R.bool.pref_default_value_show_recent_folders_sidebar
+        )
+
+    val SHOW_TOP_BACK_BUTTON: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_show_top_back_button,
+            R.bool.pref_default_value_show_top_back_button
         )
 
     val SHOW_DUAL_APP_STORAGE: SettingLiveData<Boolean> =

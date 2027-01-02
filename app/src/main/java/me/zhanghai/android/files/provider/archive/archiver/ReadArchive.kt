@@ -32,9 +32,13 @@ class ReadArchive : Closeable {
     private val streamSanitizer = ArchiveSecuritySanitizer.StreamSanitizer()
     private val readAhead = ReadAhead()
     private val dataBuffer by lazy { ByteBuffer.allocateDirect(ReadAhead.MAX_SIZE) }
+    private val rar: RarAccess?
+    private var entryIndex = -1
+    private var isEntryLocked = false
 
     @Throws(ArchiveException::class)
-    constructor(inputStream: InputStream, passwords: List<String>) {
+    constructor(inputStream: InputStream, passwords: List<String>, rar: RarAccess? = null) {
+        this.rar = rar
         var successful = false
         try {
             Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray())
@@ -86,7 +90,8 @@ class ReadArchive : Closeable {
     }
 
     @Throws(ArchiveException::class)
-    constructor(channel: SeekableByteChannel, passwords: List<String>) {
+    constructor(channel: SeekableByteChannel, passwords: List<String>, rar: RarAccess? = null) {
+        this.rar = rar
         var successful = false
         try {
             Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray())
@@ -194,7 +199,9 @@ class ReadArchive : Closeable {
                 ?: throw ArchiveException(
                     Archive.ERRNO_FATAL, "pathname == null && pathnameUtf8 == null"
                 )
-        val isEncrypted = ArchiveEntry.isEncrypted(entry)
+        ++entryIndex
+        isEntryLocked = ArchiveEntry.isEncrypted(entry)
+        val isEncrypted = isEntryLocked || rar?.fileAt(entryIndex) != null
         val stat = ArchiveEntry.stat(entry)
         val lastModifiedTime = if (ArchiveEntry.mtimeIsSet(entry)) {
             FileTime.from(
@@ -249,8 +256,10 @@ class ReadArchive : Closeable {
         stringUtf8 ?: string?.toString(charset)
 
     @Throws(ArchiveException::class)
-    fun newDataInputStream(): InputStream =
-        ArchiveDataInputStream(dataBuffer) { Archive.readData(archive, it) }
+    fun newDataInputStream(): InputStream {
+        val data = ArchiveDataInputStream(dataBuffer) { Archive.readData(archive, it) }
+        return rar?.open(data, entryIndex, isEntryLocked) ?: data
+    }
 
     @Throws(ArchiveException::class)
     override fun close() {

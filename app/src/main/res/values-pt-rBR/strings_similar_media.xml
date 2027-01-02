@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+
+<resources>
+    <string name="om_dup_kind_same">Arquivos idênticos</string>
+    <string name="om_dup_kind_similar">Fotos e vídeos parecidos</string>
+    <string name="om_dup_preview">Pré-visualização</string>
+    <string name="om_dup_similar_progress">Comparando imagens: %1$d de %2$d…</string>
+    <string name="om_dup_similar_none">Nenhuma foto ou vídeo parecido encontrado</string>
+    <string name="om_dup_similar_found_format">%1$d fotos ou vídeos parecidos (até %2$s)</string>
+    <string name="om_dup_similar_found_sub">Nada está marcado. Toque em uma imagem para compará-la com as outras do grupo e marque as que deseja excluir.</string>
+    <string name="om_dup_similar_group_title">Grupo #%1$d • %2$d parecidos (%3$s)</string>
+</resources>
