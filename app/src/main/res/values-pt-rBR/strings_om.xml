@@ -2835,6 +2835,8 @@
     <string name="om_backup_restore_self">O OpenManager não pode restaurar a si mesmo: a restauração primeiro encerra o app.</string>
     <string name="om_job_hide">Ocultar</string>
     <string name="om_job_done_format">Concluído: %1$s</string>
+    <string name="settings_tell_job_done_title">Avisar ao concluir uma tarefa</string>
+    <string name="settings_tell_job_done_summary">Mensagem ao terminar de copiar, mover ou extrair. Se algo falhar, sempre avisa</string>
     <string name="om_job_failed_format">Falhou: %1$s</string>
     <string name="om_video_rotation">Rotação</string>
     <string name="om_video_rotation_auto">Rotação: automática</string>

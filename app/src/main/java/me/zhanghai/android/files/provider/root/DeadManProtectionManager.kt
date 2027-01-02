@@ -151,6 +151,24 @@ object DeadManProtectionManager {
         }
     }
 
+    /**
+     * The first of [paths] that Dead Man does not let the app delete, move or rename: "/" or a whole
+     * part of the phone (see [CommandGuard.isWholeTree]). Folders of a server or an archive are not.
+     */
+    fun findWholeTree(context: Context, paths: Iterable<Path>): Path? {
+        if (!isDeadManProtectionActive(context)) return null
+        return paths.firstOrNull {
+            it is me.zhanghai.android.files.provider.linux.LinuxPath && CommandGuard.isWholeTree(it.toString())
+        }
+    }
+
+    /** Shows why, and returns true, when one of [paths] cannot be touched; [command] is what it amounts to. */
+    fun refuseWholeTree(activity: Activity, paths: Iterable<Path>, command: String): Boolean {
+        val tree = findWholeTree(activity, paths)?.toString() ?: return false
+        showDeadManProtectionDialog(activity, tree, "$command $tree")
+        return true
+    }
+
     fun isCatastrophicSystemDeletion(command: String, target: String): Boolean {
         val normTarget = target.trim().replace('\\', '/')
         val normCmd = command.trim()

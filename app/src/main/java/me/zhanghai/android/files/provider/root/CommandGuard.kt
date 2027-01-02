@@ -132,8 +132,12 @@ object CommandGuard {
 
     private val BOOT_CRITICAL_ROOTS = listOf(
         "/dev/block", "/data/adb", "/data/system", "/data/system_ce", "/data/system_de",
-        "/data/misc", "/data/vendor", "/data/unencrypted", "/metadata", "/persist", "/mnt/vendor/persist",
-        "/efs", "/boot", "/recovery", "/cache/recovery"
+        "/data/misc", "/data/vendor", "/data/unencrypted", "/metadata", "/persist", "/mnt/vendor",
+        "/efs", "/boot", "/recovery", "/cache/recovery",
+        // Updated system modules and saved properties, without which Android does not start.
+        "/data/apex", "/data/property", "/data/misc_ce", "/data/misc_de",
+        // IMEI, calibration and firmware: no factory image brings them back.
+        "/nvdata", "/nvcfg", "/protect_f", "/protect_s", "/firmware", "/bt_firmware", "/dsp"
     )
 
     private val BOOT_CRITICAL_FILES = listOf("/init", "/default.prop", "/prop.default", "/init.rc")
@@ -180,6 +184,22 @@ object CommandGuard {
         // Any other first-level directory ("/data", "/mnt", "/cache", "/odm"...).
         if (path.count { it == '/' } == 1) return Zone.ROOT_CHILD
         return Zone.OTHER
+    }
+
+    private val APP_TREES = Regex("^/data/(app|data|user|user_de|(user|user_de)/[0-9]+)$")
+
+    /**
+     * "/" and the folders that hold a whole part of the phone (/data, /system, every app's data,
+     * the internal storage...): without one of them it does not start, or everything is lost.
+     */
+    fun isWholeTree(path: String): Boolean {
+        val place = normalize("/", path)
+        return when (classify(place)) {
+            Zone.ROOT, Zone.ROOT_CHILD, Zone.USER_STORAGE_ROOT -> true
+            Zone.SYSTEM, Zone.BOOT_CRITICAL ->
+                place in SYSTEM_ROOTS || place in BOOT_CRITICAL_ROOTS || place.count { it == '/' } == 1
+            else -> APP_TREES.matches(place)
+        }
     }
 
     private val SEVERITY = listOf(

@@ -533,6 +533,15 @@ impl Tracer {
         self.verdict(r, Op::Change)
     }
 
+    /// "mkdir -p /data/local/tmp/x" asks for /data first: what is there already stays as it is, the
+    /// kernel only says that it exists. Refusing it ended scripts that did nothing wrong.
+    fn make_dir(&self, r: Resolved) -> Verdict {
+        if std::fs::symlink_metadata(&r.real).is_ok() {
+            return Verdict::allow(r.path);
+        }
+        self.modify(r)
+    }
+
     fn truncate(&self, r: Resolved, length: u64) -> Verdict {
         let op = if length < file_size(&r.real) { Op::Truncate } else { Op::Change };
         self.verdict(r, op)
@@ -639,8 +648,8 @@ impl Tracer {
                 self.modify(self.resolve(pid, a(2), &s(3), false)),
             ),
             Sys::Symlinkat => self.modify(self.resolve(pid, a(1), &s(2), false)),
-            Sys::Mkdir => self.modify(self.resolve(pid, AT_FDCWD as u64, &s(0), false)),
-            Sys::Mkdirat => self.modify(self.resolve(pid, a(0), &s(1), false)),
+            Sys::Mkdir => self.make_dir(self.resolve(pid, AT_FDCWD as u64, &s(0), false)),
+            Sys::Mkdirat => self.make_dir(self.resolve(pid, a(0), &s(1), false)),
             Sys::Mknod | Sys::Mknodat => {
                 let (dirfd, path, mode) = if sys == Sys::Mknod { (AT_FDCWD as u64, s(0), a(1)) } else { (a(0), s(1), a(2)) };
                 let target = self.resolve(pid, dirfd, &path, false);

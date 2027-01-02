@@ -2920,6 +2920,8 @@
     <string name="om_backup_restore_self">OpenManager không thể tự khôi phục chính nó: việc khôi phục sẽ dừng ứng dụng trước.</string>
     <string name="om_job_hide">Ẩn</string>
     <string name="om_job_done_format">Đã xong: %1$s</string>
+    <string name="settings_tell_job_done_title">Báo khi tác vụ hoàn tất</string>
+    <string name="settings_tell_job_done_summary">Thông báo khi sao chép, di chuyển hoặc giải nén xong. Nếu lỗi thì luôn báo</string>
     <string name="om_job_failed_format">Thất bại: %1$s</string>
     <string name="om_video_rotation">Xoay</string>
     <string name="om_video_rotation_auto">Xoay: tự động</string>

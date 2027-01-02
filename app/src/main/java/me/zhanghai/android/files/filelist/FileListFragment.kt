@@ -2919,6 +2919,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     /** [alwaysAsk] shows the confirmation even if the user turned it off in the settings. */
     fun confirmDeleteFiles(files: FileItemSet, alwaysAsk: Boolean = false) {
+        val paths = files.filterNot { it.isParentDirectoryItem }.map { it.path }
+        if (DeadManProtectionManager.refuseWholeTree(requireActivity(), paths, "rm -rf")) return
         if (DeadManProtectionManager.isDfrootProtectionActive(requireContext())) {
             val protectedFile = files.firstOrNull { DeadManProtectionManager.isProtectedFromModification(it.path) }
             if (protectedFile != null) {
@@ -3215,6 +3217,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         if (!pasteState.copy && pasteState.files.any { it.path.toString().startsWith("/dev/block") || it.path.toString().startsWith("/dev/") }) {
             showToast(R.string.om_partition_no_move)
+            return
+        }
+        if (!pasteState.copy &&
+            DeadManProtectionManager.refuseWholeTree(requireActivity(), pasteState.files.map { it.path }, "mv")
+        ) {
             return
         }
         if (DeadManProtectionManager.isDfrootProtectionActive(requireContext())) {
@@ -4142,6 +4149,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             showToast(R.string.om_partition_no_rename)
             return
         }
+        if (DeadManProtectionManager.refuseWholeTree(requireActivity(), listOf(file.path), "mv")) return
         if (DeadManProtectionManager.isDfrootProtectionActive(requireContext())) {
             val renamed = file.path.resolveSibling(newName)
             if (DeadManProtectionManager.isProtectedFromModification(file.path) ||
@@ -4728,6 +4736,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     fun moveFilesTo(files: FileItemSet, targetDirectory: Path) {
         val validFiles = files.filterNot { it.isParentDirectoryItem }
         if (validFiles.isEmpty()) return
+        if (DeadManProtectionManager.refuseWholeTree(requireActivity(), validFiles.map { it.path }, "mv")) return
 
         if (validFiles.any { it.path.toString().startsWith("/dev/block") || it.path.toString().startsWith("/dev/") }) {
             showToast(R.string.om_sec_cannot_move_partitions)

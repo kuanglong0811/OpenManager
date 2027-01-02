@@ -2825,6 +2825,8 @@
     <string name="om_backup_restore_self">OpenManager 无法恢复自身：恢复前会先停止应用。</string>
     <string name="om_job_hide">隐藏</string>
     <string name="om_job_done_format">已完成：%1$s</string>
+    <string name="settings_tell_job_done_title">任务完成时提示</string>
+    <string name="settings_tell_job_done_summary">复制、移动或解压完成后显示提示。任务失败时始终提示</string>
     <string name="om_job_failed_format">失败：%1$s</string>
     <string name="om_video_rotation">旋转</string>
     <string name="om_video_rotation_auto">旋转：自动</string>

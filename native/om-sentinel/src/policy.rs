@@ -35,8 +35,10 @@ const SYSTEM_ROOTS: &[&str] = &[
 
 const BOOT_CRITICAL_ROOTS: &[&str] = &[
     "/dev/block", "/data/adb", "/data/system", "/data/system_ce", "/data/system_de", "/data/misc",
-    "/data/vendor", "/data/unencrypted", "/metadata", "/persist", "/mnt/vendor/persist", "/efs",
-    "/boot", "/recovery", "/cache/recovery",
+    "/data/vendor", "/data/unencrypted", "/metadata", "/persist", "/mnt/vendor", "/efs",
+    "/boot", "/recovery", "/cache/recovery", "/data/apex", "/data/property", "/data/misc_ce", "/data/misc_de",
+    // IMEI, calibration and firmware: no factory image brings them back.
+    "/nvdata", "/nvcfg", "/protect_f", "/protect_s", "/firmware", "/bt_firmware", "/dsp",
 ];
 
 const BOOT_CRITICAL_FILES: &[&str] = &["/init", "/default.prop", "/prop.default", "/init.rc"];
@@ -270,6 +272,9 @@ mod tests {
         assert_eq!(p.classify("/system/app/x"), Zone::System);
         assert_eq!(p.classify("/systemx"), Zone::RootChild);
         assert_eq!(p.classify("/dev/block/by-name/boot"), Zone::BootCritical);
+        assert_eq!(p.classify("/mnt/vendor/efs/nv_data.bin"), Zone::BootCritical);
+        assert_eq!(p.classify("/data/apex/active/com.android.art.apex"), Zone::BootCritical);
+        assert_eq!(p.classify("/data/appendix/x"), Zone::Other);
         assert_eq!(p.classify("/data/adb/modules"), Zone::BootCritical);
         assert_eq!(p.classify("/sdcard"), Zone::UserStorageRoot);
         assert_eq!(p.classify("/storage/1A2B-3C4D"), Zone::UserStorageRoot);

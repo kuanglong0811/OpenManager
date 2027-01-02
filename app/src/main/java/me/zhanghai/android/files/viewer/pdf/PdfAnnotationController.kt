@@ -620,7 +620,7 @@ class PdfAnnotationController(
         }
         val path = copy ?: host.documentPath
         val uri = host.documentUri
-        if (path != null && PdfDocumentSaver.isFile(path)) {
+        if (path != null && PdfDocumentSaver.isReplaceableFile(path)) {
             return PdfDocumentSaver.saveToFile(source, update, path.toFile(), copy == null, check) to false
         }
         if (path == null && uri?.scheme == "file") {

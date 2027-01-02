@@ -54,6 +54,31 @@ class CommandGuardTest {
     }
 
     @Test
+    fun whatNoFactoryImageBringsBackIsBootCritical() {
+        for (path in listOf("/mnt/vendor/efs/nv_data.bin", "/nvdata/md", "/protect_f/x", "/data/apex/active/a.apex", "/data/property/p")) {
+            assertEquals(path, Zone.BOOT_CRITICAL, CommandGuard.classify(path))
+        }
+        assertEquals(Zone.OTHER, CommandGuard.classify("/data/appendix/x"))
+        assertEquals(Zone.USER, CommandGuard.classify("/sdcard/firmware/rom.zip"))
+    }
+
+    @Test
+    fun wholeTreesAreNotOrdinaryFolders() {
+        for (path in listOf(
+            "/", "/data", "/data/", "/system", "/data/app", "/data/data", "/data/user/0", "/data/user_de/10", "/data/adb",
+            "/data/system", "/storage/emulated/0", "/sdcard", "/storage/1A2B-3C4D", "/vendor", "/my_product", "/cache"
+        )) {
+            assertTrue(path, CommandGuard.isWholeTree(path))
+        }
+        for (path in listOf(
+            "/data/data/com.example", "/data/user/0/com.example", "/data/app/x-1", "/data/local/tmp", "/data/local/tmp/a",
+            "/data/adb/modules/x", "/system/app/Bloat", "/storage/emulated/0/Download", "/sdcard/data", "/data/media/0/DCIM"
+        )) {
+            assertFalse(path, CommandGuard.isWholeTree(path))
+        }
+    }
+
+    @Test
     fun deadManStopsTheClassicDisasters() {
         // "cd / && rm -rf *": the shell expands * before the function runs.
         val expanded = arrayOf("rm", "-rf", "acct", "apex", "bin", "data", "system", "vendor")

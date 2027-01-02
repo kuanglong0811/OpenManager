@@ -45,7 +45,6 @@ import me.zhanghai.android.files.filelist.ApkSignerHelper
 import me.zhanghai.android.files.provider.archive.ArchiveWriteBack
 import me.zhanghai.android.files.provider.archive.archiveFile
 import me.zhanghai.android.files.provider.archive.outermostArchiveFile
-import me.zhanghai.android.files.provider.common.newOutputStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.ui.applyEdgeToEdgeInsets
 import me.zhanghai.android.files.ui.isUiAlive
@@ -55,7 +54,6 @@ import me.zhanghai.android.files.util.copyText
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.extraPathList
 import java.io.File
-import java.io.FileInputStream
 
 class DexEditorActivity : AppActivity() {
 
@@ -65,7 +63,10 @@ class DexEditorActivity : AppActivity() {
         val localFile: File,
         var lastModified: Long,
         var dirty: Boolean = false
-    )
+    ) {
+        /** Its changes are only in a copy until they are saved. */
+        val isCopy: Boolean = DexEngine.isCopyOf(originalPath, localFile)
+    }
 
     private lateinit var binding: ActivityDexEditorBinding
     private val initialPaths = mutableListOf<Path>()
@@ -208,7 +209,7 @@ class DexEditorActivity : AppActivity() {
         dexEntries.firstOrNull { it.displayName == sourceDexName } ?: dexEntries.firstOrNull()
 
     private fun hasUnsavedChanges(): Boolean =
-        dexEntries.any { it.dirty && !it.originalPath.isLinuxPath }
+        dexEntries.any { it.dirty && it.isCopy }
 
     private fun updateDirtyBackState() {
         dirtyBackCallback.isEnabled = hasUnsavedChanges()
@@ -242,7 +243,7 @@ class DexEditorActivity : AppActivity() {
                     dexEntries.toList()
                 } else {
                     initialPaths.map { p ->
-                        val prepared = DexEngine.prepareLocalDexFile(this@DexEditorActivity, p)
+                        val prepared = DexEngine.prepareLocalDexFile(this@DexEditorActivity, p, forEditing = true)
                         LoadedDex(
                             originalPath = p,
                             displayName = p.fileName.toString(),
@@ -504,7 +505,7 @@ class DexEditorActivity : AppActivity() {
             val result = runCatching {
                 DexEngine.addEmptyClass(entry.localFile, packageName, simpleName, workDir).also {
                     entry.lastModified = entry.localFile.lastModified()
-                    if (!entry.originalPath.isLinuxPath) entry.dirty = true
+                    if (entry.isCopy) entry.dirty = true
                 }
             }.also { workDir.deleteRecursively() }
             withContext(Dispatchers.Main) {
@@ -613,7 +614,7 @@ class DexEditorActivity : AppActivity() {
                 }
                 for (entry in changed) {
                     entry.lastModified = entry.localFile.lastModified()
-                    if (!entry.originalPath.isLinuxPath) entry.dirty = true
+                    if (entry.isCopy) entry.dirty = true
                 }
                 total
             }.onFailure {
@@ -701,7 +702,7 @@ class DexEditorActivity : AppActivity() {
                     if (removed > 0) {
                         totalRemoved += removed
                         entry.lastModified = entry.localFile.lastModified()
-                        if (!entry.originalPath.isLinuxPath) {
+                        if (entry.isCopy) {
                             entry.dirty = true
                         }
                     }
@@ -809,7 +810,7 @@ class DexEditorActivity : AppActivity() {
                         val count = DexEngine.replaceString(targetEntry.localFile, oldVal, newVal, workDir)
                         if (count > 0) {
                             targetEntry.lastModified = targetEntry.localFile.lastModified()
-                            if (!targetEntry.originalPath.isLinuxPath) {
+                            if (targetEntry.isCopy) {
                                 targetEntry.dirty = true
                             }
                         }
@@ -1057,7 +1058,7 @@ class DexEditorActivity : AppActivity() {
             Toast.makeText(this, R.string.om_dex_no_file_loaded, Toast.LENGTH_SHORT).show()
             return
         }
-        val toWrite = dexEntries.filter { !it.originalPath.isLinuxPath && (it.dirty || !hasUnsavedChanges()) }
+        val toWrite = dexEntries.filter { it.isCopy && (it.dirty || !hasUnsavedChanges()) }
         if (toWrite.isEmpty()) {
             Toast.makeText(this, R.string.dex_save_success, Toast.LENGTH_SHORT).show()
             if (finishAfter) finish()
@@ -1090,9 +1091,7 @@ class DexEditorActivity : AppActivity() {
                     group.forEach { it.dirty = false }
                 }
                 for (entry in otherEntries) {
-                    FileInputStream(entry.localFile).use { input ->
-                        entry.originalPath.newOutputStream().use { output -> input.copyTo(output) }
-                    }
+                    DexEngine.writeBack(entry.localFile, entry.originalPath)
                     entry.dirty = false
                 }
                 apkResult

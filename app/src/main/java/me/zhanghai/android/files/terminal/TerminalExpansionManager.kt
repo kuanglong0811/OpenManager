@@ -473,14 +473,17 @@ object TerminalExpansionManager {
                         esac
                     fi
                     _om_id="${'$'}${'$'}_${'$'}{RANDOM:-0}_${'$'}(date +%s 2>/dev/null)"
-                    printf '%s\0' "@om2" "${'$'}{OM_GUARD_SIM_ROOT:-0}" "${'$'}PWD" "${'$'}@" > "${'$'}OM_GUARD_DIR/.q_${'$'}_om_id" 2>/dev/null || return 0
+                    # Readable by the app whatever the script's umask is (one packed with gzexe sets 77): as
+                    # root the question was only for root, nobody answered and everything was blocked.
+                    (umask 022; printf '%s\0' "@om2" "${'$'}{OM_GUARD_SIM_ROOT:-0}" "${'$'}PWD" "${'$'}@" > "${'$'}OM_GUARD_DIR/.q_${'$'}_om_id") 2>/dev/null || return 0
                     command mv -f "${'$'}OM_GUARD_DIR/.q_${'$'}_om_id" "${'$'}OM_GUARD_DIR/req.${'$'}_om_id" 2>/dev/null || return 0
                     _om_t=0
                     while [ ! -f "${'$'}OM_GUARD_DIR/ans.${'$'}_om_id" ]; do
                         if [ "${'$'}_om_t" -ge 40 ] && [ -f "${'$'}OM_GUARD_DIR/req.${'$'}_om_id" ]; then
                             command rm -f "${'$'}OM_GUARD_DIR/req.${'$'}_om_id" 2>/dev/null
                             # Root and a script's own rule fail closed; otherwise only user files are at stake.
-                            ! _om_is_root && ! _om_policy_on && return 0
+                            # With Dead Man and DFRoot off there is nothing to protect from root either.
+                            { ! _om_is_root || [ "${'$'}{OM_GUARD_PROTECT:-1}" = "0" ]; } && ! _om_policy_on && return 0
                             _om_say "Protection unavailable, blocked: ${'$'}*"
                             return 1
                         fi
@@ -627,12 +630,14 @@ object TerminalExpansionManager {
             null -> "DEFAULT"
         }
         val guardExports = "export OM_GUARD_ON=${if (guardOn) 1 else 0} " +
-            "OM_GUARD_DIR='${guardDir.absolutePath}' OM_GUARD_RC='$guardRc' OM_SCRIPT_POLICY=$scriptPolicy; "
+            "OM_GUARD_DIR='${guardDir.absolutePath}' OM_GUARD_RC='$guardRc' OM_SCRIPT_POLICY=$scriptPolicy " +
+            "OM_GUARD_PROTECT=${if (deadManActive || dfrootActive) 1 else 0}; "
         val tracerEnv = arrayOf(
             "OM_GUARD_ON=" + (if (guardOn) "1" else "0"),
             "OM_GUARD_DIR=" + guardDir.absolutePath,
             "OM_GUARD_RC=" + guardRc,
             "OM_SCRIPT_POLICY=" + scriptPolicy,
+            "OM_GUARD_PROTECT=" + (if (deadManActive || dfrootActive) "1" else "0"),
             "OM_TRACER_DISABLED=" + (if (tracerEnabled) "0" else "1"),
             "OM_DELETION_POLICY=" + deletionPolicy.name,
             "OM_ACTIVE_SCRIPT_PATH=" + (activeScriptPath ?: ""),

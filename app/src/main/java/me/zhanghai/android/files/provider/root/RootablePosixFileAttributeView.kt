@@ -31,7 +31,7 @@ abstract class RootablePosixFileAttributeView(
         lastAccessTime: FileTime?,
         createTime: FileTime?
     ) {
-        callRootable(path) { setTimes(lastModifiedTime, lastAccessTime, createTime) }
+        change { setTimes(lastModifiedTime, lastAccessTime, createTime) }
     }
 
     @Throws(IOException::class)
@@ -39,27 +39,36 @@ abstract class RootablePosixFileAttributeView(
 
     @Throws(IOException::class)
     override fun setOwner(owner: PosixUser) {
-        callRootable(path) { setOwner(owner) }
+        change { setOwner(owner) }
     }
 
     @Throws(IOException::class)
     override fun setGroup(group: PosixGroup) {
-        callRootable(path) { setGroup(group) }
+        change { setGroup(group) }
     }
 
     @Throws(IOException::class)
     override fun setMode(mode: Set<PosixFileModeBit>) {
-        callRootable(path) { setMode(mode) }
+        change { setMode(mode) }
     }
 
     @Throws(IOException::class)
     override fun setSeLinuxContext(context: ByteString) {
-        callRootable(path) { setSeLinuxContext(context) }
+        change { setSeLinuxContext(context) }
     }
 
     @Throws(IOException::class)
     override fun restoreSeLinuxContext() {
-        callRootable(path) { restoreSeLinuxContext() }
+        change { restoreSeLinuxContext() }
+    }
+
+    /** As [callRootable], with DFRoot protection asked before root changes anything. */
+    @Throws(IOException::class)
+    private fun change(block: PosixFileAttributeView.() -> Unit) {
+        callRootable(path) {
+            if (this === rootAttributeView) DfrootWriteGuard.check(path, true)
+            block()
+        }
     }
 
     @Throws(IOException::class)

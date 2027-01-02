@@ -3759,6 +3759,8 @@
     <string name="om_backup_restore_self">OpenManager cannot restore itself: a restore stops the app first.</string>
     <string name="om_job_hide">Hide</string>
     <string name="om_job_done_format">Done: %1$s</string>
+    <string name="settings_tell_job_done_title">Say when a task is done</string>
+    <string name="settings_tell_job_done_summary">Message when copying, moving or extracting is done. If it fails, it is always said</string>
     <string name="om_job_failed_format">Failed: %1$s</string>
     <string name="om_video_rotation">Rotation</string>
     <string name="om_video_rotation_auto">Rotation: automatic</string>

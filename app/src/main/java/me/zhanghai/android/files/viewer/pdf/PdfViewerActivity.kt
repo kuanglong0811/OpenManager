@@ -56,13 +56,12 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.filelist.SmartUriPathResolver
-import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.content.ContentPath
 import me.zhanghai.android.files.provider.root.DeadManProtectionManager
 import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.ui.isUiAlive
-import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.linux.toReadableFile
 import me.zhanghai.android.files.util.createSendStreamIntent
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
@@ -268,10 +267,9 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host, PdfAnnotation
                     filePathString = path.toUri().toString()
                     fileSize = try { path.size() } catch (e: Exception) { 0L }
 
-                    if (path.isLinuxPath && !path.isArchivePath) {
-                        resolvedFile = path.toFile()
-                    } else {
-                        // Remote, archive or virtual path - stream into cached temp file
+                    resolvedFile = path.toReadableFile()
+                    if (resolvedFile == null) {
+                        // In a server, in an archive or where only root can read: a temporary copy.
                         val temp = File(cacheDir, "pdf_view_${System.currentTimeMillis()}.pdf")
                         path.newInputStream().use { input ->
                             FileOutputStream(temp).use { output ->

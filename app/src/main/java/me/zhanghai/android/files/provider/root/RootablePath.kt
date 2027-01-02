@@ -63,6 +63,8 @@ fun <T, R> callRootable(
             if (path.isRootRequired(isAttributeAccess)) {
                 try {
                     rootObject.block()
+                } catch (e: DfrootProtectedException) {
+                    throw e
                 } catch (e: Exception) {
                     try {
                         localObject.block()
@@ -79,6 +81,9 @@ fun <T, R> callRootable(
                     }
                     try {
                         rootObject.block()
+                    } catch (e2: DfrootProtectedException) {
+                        // It says why nothing was done; the other one, only that it was denied.
+                        throw e2
                     } catch (e2: Exception) {
                         if (e2 !== e) e.addSuppressed(e2)
                         throw e
@@ -88,6 +93,8 @@ fun <T, R> callRootable(
         RootStrategy.ALWAYS -> {
             try {
                 rootObject.block()
+            } catch (e: DfrootProtectedException) {
+                throw e
             } catch (e: Exception) {
                 localObject.block()
             }
@@ -114,6 +121,8 @@ fun <T, R> callRootable(
                 || path2.isRootRequired(isAttributeAccess)) {
                 try {
                     rootObject.block()
+                } catch (e: DfrootProtectedException) {
+                    throw e
                 } catch (e: Exception) {
                     try {
                         localObject.block()
@@ -127,6 +136,9 @@ fun <T, R> callRootable(
                 } catch (e: Exception) {
                     try {
                         rootObject.block()
+                    } catch (e2: DfrootProtectedException) {
+                        // It says why nothing was done; the other one, only that it was denied.
+                        throw e2
                     } catch (e2: Exception) {
                         if (e2 !== e) e.addSuppressed(e2)
                         throw e
@@ -136,6 +148,8 @@ fun <T, R> callRootable(
         RootStrategy.ALWAYS -> {
             try {
                 rootObject.block()
+            } catch (e: DfrootProtectedException) {
+                throw e
             } catch (e: Exception) {
                 localObject.block()
             }

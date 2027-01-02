@@ -10,12 +10,10 @@ import android.content.Intent
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import me.zhanghai.android.files.provider.archive.ArchiveWriteBack
-import me.zhanghai.android.files.provider.common.newOutputStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
 import java.io.File
-import java.io.FileInputStream
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -34,7 +32,7 @@ object DexSmaliEditing {
     private const val TARGET_SUFFIX = ".target"
     private const val MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
 
-    /** The DEX as the user opened it, when it is not a plain local file (written back on save). */
+    /** The DEX as the user opened it, when the one edited is a copy of it (written back on save). */
     private val originals = ConcurrentHashMap<String, Path>()
 
     /** Writes the class's smali for the editor; call off the main thread. */
@@ -47,8 +45,12 @@ object DexSmaliEditing {
         folder.mkdirs()
         val file = File(folder, simpleName(classDescriptor) + ".smali")
         file.writeText(text ?: DexEngine.disassembleClass(dex, classDescriptor))
-        File(folder, file.name + TARGET_SUFFIX).writeText(dex.absolutePath + "\n" + classDescriptor + "\n")
-        if (original != null && !original.isLinuxPath) originals[file.absolutePath] = original
+        val copied = original?.takeIf { DexEngine.isCopyOf(it, dex) }
+        // A path is also written down: it is still needed after Android has ended the app.
+        val copiedPath = copied?.takeIf { it.isLinuxPath }?.toString().orEmpty()
+        File(folder, file.name + TARGET_SUFFIX)
+            .writeText(dex.absolutePath + "\n" + classDescriptor + "\n" + copiedPath + "\n")
+        if (copied != null) originals[file.absolutePath] = copied
         else originals.remove(file.absolutePath)
         return file
     }
@@ -68,6 +70,7 @@ object DexSmaliEditing {
             ?: return null
         if (lines.size < 2 || lines[1].isBlank()) return null
         val dex = File(lines[0])
+        lines.getOrNull(2)?.takeIf { it.isNotBlank() }?.let { originals.putIfAbsent(file.absolutePath, Paths.get(it)) }
         return if (dex.isFile) Target(dex, lines[1]) else null
     }
 
@@ -82,9 +85,7 @@ object DexSmaliEditing {
             if (ArchiveWriteBack.isSupported(original)) {
                 ArchiveWriteBack.writeFiles(context, listOf(original to target.dex))
             } else {
-                FileInputStream(target.dex).use { input ->
-                    original.newOutputStream().use { output -> input.copyTo(output) }
-                }
+                DexEngine.writeBack(target.dex, original)
             }
         }
         if (me.zhanghai.android.files.BuildConfig.DEBUG) {

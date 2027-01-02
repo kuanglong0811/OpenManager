@@ -12,23 +12,16 @@ import com.reandroid.archive.FileInputSource
 import com.reandroid.archive.writer.ZipAligner
 import java8.nio.file.Files
 import java8.nio.file.Path
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
 import me.zhanghai.android.files.file.AxmlDecoder
 import me.zhanghai.android.files.filelist.XmlCompiler
-import me.zhanghai.android.files.provider.common.PosixFileAttributes
-import me.zhanghai.android.files.provider.common.deleteIfExists
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.provider.common.newInputStream
-import me.zhanghai.android.files.provider.common.newOutputStream
 import me.zhanghai.android.files.provider.common.readAttributes
-import me.zhanghai.android.files.provider.common.setGroup
-import me.zhanghai.android.files.provider.common.setMode
-import me.zhanghai.android.files.provider.common.setOwner
-import me.zhanghai.android.files.provider.common.setSeLinuxContext
 import me.zhanghai.android.files.provider.linux.LinuxPath
 import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.linux.replaceWithPrivileges
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipEntry
@@ -104,7 +97,7 @@ object ArchiveWriteBack {
     private fun <T> change(context: Context, path: Path, change: (File) -> T): T {
         val archive = path.toFile()
         if (isEditedInPlace(archive)) return change(archive)
-        return withCopy(context, path) { copy -> change(copy).also { putBack(copy, path) } }
+        return withCopy(context, path) { copy -> change(copy).also { replaceWithPrivileges(copy, path) } }
     }
 
     /** Runs [read] on the archive [path], or on a copy where only root or Shizuku can read. */
@@ -123,28 +116,6 @@ object ArchiveWriteBack {
             return block(copy)
         } finally {
             folder.deleteRecursively()
-        }
-    }
-
-    /**
-     * Puts [file] in the place of [target] through root or Shizuku. It is written beside it first,
-     * so that a full storage does not leave the archive cut, and it keeps the owner, the
-     * permissions and the SELinux context: an app would not open its own file otherwise.
-     */
-    private fun putBack(file: File, target: Path) {
-        val attributes = target.readAttributes(PosixFileAttributes::class.java)
-        val temp = target.resolveSibling(".${target.fileName}.om-tmp")
-        try {
-            temp.newOutputStream().use { output -> file.inputStream().use { it.copyTo(output) } }
-            // The shell cannot give files away, and shared storage has owners of its own.
-            runCatching { attributes.owner()?.let { temp.setOwner(it) } }
-            runCatching { attributes.group()?.let { temp.setGroup(it) } }
-            runCatching { attributes.mode()?.let { temp.setMode(it) } }
-            runCatching { attributes.seLinuxContext()?.let { temp.setSeLinuxContext(it) } }
-            temp.moveTo(target, StandardCopyOption.REPLACE_EXISTING)
-        } catch (e: IOException) {
-            runCatching { temp.deleteIfExists() }
-            throw e
         }
     }
 

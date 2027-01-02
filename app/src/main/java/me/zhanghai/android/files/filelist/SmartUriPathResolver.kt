@@ -27,7 +27,11 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newDirectoryStream
+import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.root.LibSuFileServiceLauncher
+import me.zhanghai.android.files.provider.root.ShizukuManager
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.getParcelableExtraSafe
 import me.zhanghai.android.files.util.startActivitySafe
@@ -46,7 +50,9 @@ object SmartUriPathResolver {
         val sourceSize: Long,
         val sourceUri: Uri?,
         val directFile: File?,
-        val isParentBrowsable: Boolean
+        val isParentBrowsable: Boolean,
+        /** Where it may be, in folders that the app does not see without root or Shizuku. */
+        val hiddenPaths: List<String> = emptyList()
     )
 
     suspend fun inspect(context: Context, intent: Intent): ResolvedIncomingTarget? =
@@ -96,7 +102,8 @@ object SmartUriPathResolver {
             val resolvedMime = resolveMimeType(cr, uri, intent.type)
             val (queriedName, queriedSize, dataColPath) = queryMetadata(cr, uri)
 
-            val directFile = resolveRealFile(context, cr, uri, dataColPath, queriedName, queriedSize)
+            val hiddenPaths = LinkedHashSet<String>()
+            val directFile = resolveRealFile(context, cr, uri, dataColPath, queriedName, queriedSize, hiddenPaths)
             val rawName = queriedName
                 ?: directFile?.name
                 ?: uri.lastPathSegment?.substringAfterLast('/')
@@ -127,7 +134,8 @@ object SmartUriPathResolver {
                 sourceSize = sourceSize,
                 sourceUri = uri,
                 directFile = directFile,
-                isParentBrowsable = isParentBrowsable
+                isParentBrowsable = isParentBrowsable,
+                hiddenPaths = hiddenPaths.toList()
             )
         }
 
@@ -139,6 +147,8 @@ object SmartUriPathResolver {
         if (direct != null && direct.exists() && target.isParentBrowsable) {
             return@withContext Paths.get(direct.absolutePath) to false
         }
+
+        findWithPrivileges(target)?.let { return@withContext it to false }
 
         val stageDir = getStageDirectory(context)
         val existingMap = HashMap<String, Long>()
@@ -180,6 +190,30 @@ object SmartUriPathResolver {
         } catch (t: Throwable) {
             tmpFile.delete()
             throw t
+        }
+    }
+
+    /**
+     * The file where the other app keeps it (Android/data, /data/data), when root or Shizuku can
+     * show that folder: it is not copied then. Only asked when its folder is going to be opened,
+     * because starting root takes a moment.
+     */
+    private fun findWithPrivileges(target: ResolvedIncomingTarget): Path? {
+        if (target.hiddenPaths.isEmpty() ||
+            !(ShizukuManager.ready() || LibSuFileServiceLauncher.isSuAvailable())
+        ) {
+            return null
+        }
+        return target.hiddenPaths.firstNotNullOfOrNull { hiddenPath ->
+            runCatching {
+                val path = Paths.get(hiddenPath)
+                // Opened and not only looked at: that is what starts root if it was not in use yet.
+                path.newInputStream().use { }
+                path.takeIf {
+                    (target.sourceSize <= 0L || it.size() == target.sourceSize) &&
+                        isDirectoryListable(it.parent.toFile())
+                }
+            }.getOrNull()
         }
     }
 
@@ -308,7 +342,8 @@ object SmartUriPathResolver {
         uri: Uri,
         dataColPath: String?,
         displayName: String?,
-        queriedSize: Long
+        queriedSize: Long,
+        hiddenPaths: MutableSet<String>
     ): File? {
         if (uri.scheme == ContentResolver.SCHEME_FILE || uri.scheme == null) {
             val normalized = SmartFileOpenEngine.normalizeKernelOrProviderPath(uri.path)
@@ -381,12 +416,14 @@ object SmartUriPathResolver {
         SmartFileOpenEngine.normalizeKernelOrProviderPath(dataColPath)?.let { p ->
             val f = File(p)
             if (f.exists()) return f
+            hiddenPaths += p
         }
 
         readProcFdPath(cr, uri)?.let { fdPath ->
             if (!fdPath.startsWith("/dev/") && !fdPath.startsWith("/memfd:")) {
                 val f = File(fdPath)
                 if (f.exists()) return f
+                hiddenPaths += fdPath
             }
         }
 
@@ -397,6 +434,9 @@ object SmartUriPathResolver {
                 if (queriedSize <= 0L || f.length() == queriedSize) {
                     return f
                 }
+            } else if (queriedSize > 0L) {
+                // A guess: its size has to be the same.
+                hiddenPaths += candidate
             }
         }
         return null

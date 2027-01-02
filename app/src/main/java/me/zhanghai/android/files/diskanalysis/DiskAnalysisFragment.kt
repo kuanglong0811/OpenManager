@@ -183,6 +183,7 @@ class DiskAnalysisFragment : Fragment(), ConfirmDeleteFilesDialogFragment.Listen
 
     /** The same question as in the file list, and here always: it is easy to tap the wrong row. */
     private fun confirmDelete(path: Path) {
+        if (DeadManProtectionManager.refuseWholeTree(requireActivity(), listOf(path), "rm -rf")) return
         if (DeadManProtectionManager.isDfrootProtectionActive(requireContext()) &&
             DeadManProtectionManager.isProtectedFromModification(path)
         ) {

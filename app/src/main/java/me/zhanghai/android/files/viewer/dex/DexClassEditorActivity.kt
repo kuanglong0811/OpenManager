@@ -9,6 +9,7 @@ import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.ui.tintNavigationIconLikeActions
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Environment
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -36,14 +37,12 @@ import me.zhanghai.android.files.databinding.ActivityDexClassEditorBinding
 import me.zhanghai.android.files.viewer.text.CodeKeyboard
 import me.zhanghai.android.files.databinding.ItemDexMemberBinding
 import me.zhanghai.android.files.provider.archive.ArchiveWriteBack
-import me.zhanghai.android.files.provider.common.newOutputStream
-import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.ui.applyEdgeToEdgeInsets
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.util.copyText
 import me.zhanghai.android.files.util.extraPath
+import me.zhanghai.android.files.viewer.classfile.ClassFileActions
 import java.io.File
-import java.io.FileInputStream
 
 class DexClassEditorActivity : AppActivity() {
 
@@ -321,7 +320,13 @@ class DexClassEditorActivity : AppActivity() {
         }
         val simpleName = binding.toolbar.title.toString()
         val fileName = "$simpleName.java"
-        val parentDir = dexFile.parentFile ?: cacheDir
+        val parentDir = originalPath?.takeIf { DexEngine.isCopyOf(it, dexFile) }
+            // Beside the original and not beside the copy, where nobody would find it.
+            ?.let { original ->
+                ClassFileActions.outputFolder(original).takeIf { it.canWrite() || SdCardAccess.isWritable(it) }
+                    ?: Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+            }
+            ?: dexFile.parentFile ?: cacheDir
         val outFile = File(parentDir, fileName)
 
         lifecycleScope.launch {
@@ -355,19 +360,15 @@ class DexClassEditorActivity : AppActivity() {
             // Invalidate Java cache since Smali modified bytecode
             cachedJavaCode = null
 
-            // If original path is different (e.g. non-linux or content), sync back
+            // The DEX on screen may be a copy (in an archive, in a server, or where only root can write).
             var writeBackError: String? = null
             val orig = originalPath
-            if (success && orig != null && !orig.isLinuxPath) {
+            if (success && orig != null && DexEngine.isCopyOf(orig, dexFile)) {
                 try {
                     if (ArchiveWriteBack.isSupported(orig)) {
                         ArchiveWriteBack.writeFiles(this@DexClassEditorActivity, listOf(orig to dexFile))
                     } else {
-                        FileInputStream(dexFile).use { input ->
-                            orig.newOutputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
+                        DexEngine.writeBack(dexFile, orig)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()

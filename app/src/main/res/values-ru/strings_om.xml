@@ -2854,6 +2854,8 @@
     <string name="om_backup_restore_self">OpenManager не может восстановить сам себя: при восстановлении приложение сначала останавливается.</string>
     <string name="om_job_hide">Скрыть</string>
     <string name="om_job_done_format">Готово: %1$s</string>
+    <string name="settings_tell_job_done_title">Сообщать о завершении задачи</string>
+    <string name="settings_tell_job_done_summary">Сообщение после копирования, перемещения или извлечения. Об ошибках сообщается всегда</string>
     <string name="om_job_failed_format">Ошибка: %1$s</string>
     <string name="om_video_rotation">Поворот</string>
     <string name="om_video_rotation_auto">Поворот: авто</string>

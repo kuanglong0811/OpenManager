@@ -357,10 +357,10 @@ class FileListAdapter(
             val range = SettingsUiLogic.computeVisibleRefreshRange(firstVisible, lastVisible, itemCount)
             if (range != null) {
                 notifyItemRangeChanged(
-                    range.first, range.last - range.first + 1, PAYLOAD_CONTENT_REFRESH
+                    range.first, range.last - range.first + 1, PAYLOAD_DEFERRED_THUMBNAIL
                 )
             } else {
-                notifyItemRangeChanged(0, itemCount, PAYLOAD_CONTENT_REFRESH)
+                notifyItemRangeChanged(0, itemCount, PAYLOAD_DEFERRED_THUMBNAIL)
             }
         }
     }
@@ -768,6 +768,13 @@ class FileListAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: List<Any>) {
+        if (!holder.isThumbnailDeferred && payloads.isNotEmpty() &&
+            payloads.all { it === PAYLOAD_DEFERRED_THUMBNAIL }
+        ) {
+            // The list stopped and this row has its picture: loading it again blanked every icon on
+            // the screen for a moment (a1663).
+            return
+        }
         val file = getItem(position)
         val isParent = file.isParentDirectoryItem
         val isDirectory = file.attributes.isDirectory
@@ -792,6 +799,7 @@ class FileListAdapter(
         applyGalleryLayout(holder, file, isParent)
         if (isParent) {
             holder.isParentItem = true
+            holder.isThumbnailDeferred = false
             holder.boundFile = null
             cancelFolderStats(holder)
             if (!holder.itemLayout.isEnabled) {
@@ -855,7 +863,7 @@ class FileListAdapter(
         }
         holder.isParentItem = false
         holder.boundFile = file
-        if (payloads.isNotEmpty() && payloads.none { it === PAYLOAD_CONTENT_REFRESH }) {
+        if (payloads.isNotEmpty() && payloads.all { it === PAYLOAD_STATE_CHANGED }) {
             return
         }
         if (payloads.isEmpty()) {
@@ -995,6 +1003,8 @@ class FileListAdapter(
             FileListEngine.canDecodeApkIcons(thumbnailLoadMode, isFlinging)
         val supportsThumbnail = file.supportsThumbnail &&
             (canDecodeBitmaps || (file.mimeType.isApk && canDecodeApkIcon))
+        holder.isThumbnailDeferred = isFlinging && !canDecodeBitmaps &&
+            ((file.supportsThumbnail && !supportsThumbnail) || (isDirectory && appDirectoryPackageName != null))
         if (me.zhanghai.android.files.BuildConfig.DEBUG && (file.mimeType.isImage || file.mimeType.isVideo)) {
             android.util.Log.d(
                 "OMThumb", "bind ${file.name} mode=$thumbnailLoadMode ultra=$visualPerformanceMode " +
@@ -1460,6 +1470,8 @@ class FileListAdapter(
 
         private val PAYLOAD_STATE_CHANGED = Any()
         private val PAYLOAD_CONTENT_REFRESH = Any()
+        /** The list stopped: only for the rows that were left without their picture meanwhile. */
+        private val PAYLOAD_DEFERRED_THUMBNAIL = Any()
 
         private val CALLBACK = object : DiffUtil.ItemCallback<FileItem>() {
             override fun areItemsTheSame(oldItem: FileItem, newItem: FileItem): Boolean =
@@ -1537,6 +1549,8 @@ class FileListAdapter(
         var boundThumbnailIconRes: Int = 0
         var boundBadgeRes: Int = 0
         var hasActiveThumbnail: Boolean = false
+        /** Bound while the list was flinging by, without the picture that it should have. */
+        var isThumbnailDeferred: Boolean = false
         /** The dark rounded frame behind photo thumbnails (list rows); app icons go without it. */
         var thumbnailFrameDrawable: android.graphics.drawable.Drawable? = null
         var thumbnailFramed: Boolean = true

@@ -10,16 +10,21 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
+import java8.nio.file.AccessDeniedException
 import java8.nio.file.Path
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.common.PosixFileAttributes
 import me.zhanghai.android.files.provider.common.deleteIfExists
 import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.provider.common.newOutputStream
+import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.provider.linux.SdCardAccess
+import me.zhanghai.android.files.provider.linux.copyOwnershipFrom
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.linux.isReplaceable
 import java.io.Closeable
 import java.io.File
 import java.io.FileDescriptor
@@ -179,6 +184,11 @@ object PdfDocumentSaver {
         try {
             copy.newOutputStream().use { output -> temp.inputStream().use { it.copyTo(output, BUFFER_SIZE) } }
             if (copy.size() != temp.length()) throw IOException("The copy is not complete")
+            if (target.isLinuxPath && target.exists()) {
+                // The app that owns it has to be able to open it again.
+                runCatching { target.readAttributes(PosixFileAttributes::class.java) }
+                    .onSuccess { copy.copyOwnershipFrom(it) }
+            }
             copy.moveTo(target, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: Exception) {
             // Some places have to delete the old file first: then the copy is the only one, and stays.
@@ -186,7 +196,7 @@ object PdfDocumentSaver {
             val isCopyWhole = runCatching { copy.size() == temp.length() }.getOrDefault(false)
             if (mustBeOriginal && !isTargetThere && isCopyWhole) throw LeftApartException(name, e)
             runCatching { copy.deleteIfExists() }
-            throw if (e is IOException) e else NotWritableException(e)
+            throw if (e is IOException && e !is AccessDeniedException) e else NotWritableException(e)
         }
     }
 
@@ -235,8 +245,11 @@ object PdfDocumentSaver {
         }
     }
 
-    /** Whether [path] is saved as a file of the phone. */
+    /** Whether [path] is a file of the phone. */
     fun isFile(path: Path): Boolean = path.isLinuxPath && !path.isArchivePath
+
+    /** Whether it is also one that the app can replace by itself, without root or Shizuku. */
+    fun isReplaceableFile(path: Path): Boolean = isFile(path) && path.toFile().isReplaceable()
 
     private const val BUFFER_SIZE = 128 * 1024
 }

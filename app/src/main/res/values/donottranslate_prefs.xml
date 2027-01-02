@@ -210,6 +210,8 @@
     <bool name="pref_default_value_generate_backup_file">false</bool>
     <string name="pref_key_preserve_file_time">key_preserve_file_time</string>
     <bool name="pref_default_value_preserve_file_time">true</bool>
+    <string name="pref_key_tell_job_done">key_tell_job_done</string>
+    <bool name="pref_default_value_tell_job_done">true</bool>
     <string name="pref_key_enable_input_box_favorites">key_enable_input_box_favorites</string>
     <bool name="pref_default_value_enable_input_box_favorites">false</bool>
     <string name="pref_key_sort_file_menu">key_sort_file_menu</string>

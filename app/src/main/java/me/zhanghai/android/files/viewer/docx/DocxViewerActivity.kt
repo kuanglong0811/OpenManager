@@ -54,10 +54,9 @@ import me.zhanghai.android.files.databinding.ActivityDocxViewerBinding
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
-import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.size
-import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.linux.toReadableFile
 import me.zhanghai.android.files.util.createSendStreamIntent
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
@@ -320,9 +319,8 @@ class DocxViewerActivity : AppActivity() {
                     filePathString = path.toUri().toString()
                     fileSize = try { path.size() } catch (_: Exception) { 0L }
 
-                    if (path.isLinuxPath && !path.isArchivePath) {
-                        resolvedFile = path.toFile()
-                    } else {
+                    resolvedFile = path.toReadableFile()
+                    if (resolvedFile == null) {
                         val temp = File(cacheDir, "docx_view_${System.currentTimeMillis()}.${safeTempExtension(fileName)}")
                         path.newInputStream().use { input ->
                             FileOutputStream(temp).use { output ->

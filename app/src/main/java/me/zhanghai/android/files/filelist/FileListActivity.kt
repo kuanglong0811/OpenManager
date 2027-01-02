@@ -4905,7 +4905,7 @@ open class FileListActivity : AppActivity() {
                         if (finished.jobId in hiddenJobs || System.currentTimeMillis() - finished.atMs > 3000) return@collect
                         if (finished.jobId != jobDialogId && jobDialogId != null) return@collect
                         dismissJobDialog()
-                        if (finished.title != null) {
+                        if (finished.title != null && (finished.failed || Settings.TELL_JOB_DONE.valueCompat)) {
                             Toast.makeText(
                                 this@FileListActivity,
                                 getString(

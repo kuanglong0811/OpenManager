@@ -18,7 +18,7 @@ import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.provider.common.newInputStream
-import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.linux.toReadableFile
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.ui.resolveThemeColor
 import me.zhanghai.android.files.util.ParcelableArgs
@@ -123,9 +123,7 @@ class FontViewerDialogFragment : AppCompatDialogFragment() {
             val loadedTypeface = withContext(Dispatchers.IO) {
                 try {
                     val path = args.path
-                    val file = if (path.isLinuxPath) {
-                        path.toFile()
-                    } else {
+                    val file = path.toReadableFile() ?: run {
                         val temp = File.createTempFile("preview_font_", ".ttf", appContext.cacheDir)
                         tempFontFile = temp
                         path.newInputStream().use { input ->

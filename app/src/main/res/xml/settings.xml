@@ -437,6 +437,13 @@
             app:iconSpaceReserved="true" />
 
         <SwitchPreferenceCompat
+            android:key="@string/pref_key_tell_job_done"
+            android:title="@string/settings_tell_job_done_title"
+            android:summary="@string/settings_tell_job_done_summary"
+            android:defaultValue="@bool/pref_default_value_tell_job_done"
+            app:iconSpaceReserved="true" />
+
+        <SwitchPreferenceCompat
             android:key="@string/pref_key_enable_input_box_favorites"
             android:title="@string/settings_enable_input_box_favorites_title"
             android:summary="@string/settings_enable_input_box_favorites_summary"

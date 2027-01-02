@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.Looper
+import android.util.Log
 import com.topjohnwu.superuser.NoShellException
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
@@ -39,6 +41,7 @@ object LibSuFileServiceLauncher {
     @Volatile
     private var lastLaunchFailureMillis = 0L
     private const val FAILURE_COOLDOWN_MILLIS = 6000L
+    private const val LOG_TAG = "LibSuFileService"
 
     init {
         initBuilder()
@@ -73,6 +76,18 @@ object LibSuFileServiceLauncher {
         val elapsed = System.currentTimeMillis() - lastLaunchFailureMillis
         return lastLaunchFailureMillis > 0L && elapsed in 0 until FAILURE_COOLDOWN_MILLIS
     }
+
+    private fun onLaunchFailure(reason: String) {
+        lastLaunchFailureMillis = System.currentTimeMillis()
+        Log.w(LOG_TAG, "No root file service: $reason")
+    }
+
+    /**
+     * su has said yes by then, and only the process has to start. On a slow phone that takes more than
+     * three seconds: giving up just before showed the folder as empty. The screen never waits so long.
+     */
+    private val launchTimeoutMillis: Long
+        get() = if (Looper.myLooper() == Looper.getMainLooper()) 3000L else 8000L
 
     fun isSuAvailable(): Boolean {
         initBuilder()
@@ -141,6 +156,10 @@ object LibSuFileServiceLauncher {
                         return true
                     }
                 }
+            } catch (_: InterruptedException) {
+                // Nobody waits for the answer any more: that says nothing about root.
+                Thread.currentThread().interrupt()
+                return false
             } catch (_: Exception) {}
         }
         return false
@@ -158,13 +177,13 @@ object LibSuFileServiceLauncher {
             }
             // libsu won't call back when su isn't available.
             if (!isSuAvailable()) {
-                lastLaunchFailureMillis = System.currentTimeMillis()
+                if (!Thread.currentThread().isInterrupted) onLaunchFailure("su did not answer as root")
                 throw RemoteFileSystemException("Root isn't available")
             }
             return try {
                 runBlocking {
                     try {
-                        withTimeout(3000L) {
+                        withTimeout(launchTimeoutMillis) {
                             // Proactively create the shell because RootService doesn't allow us to
                             // handle errors during shell creation.
                             suspendCancellableCoroutine<Unit> { continuation ->
@@ -173,7 +192,7 @@ object LibSuFileServiceLauncher {
                                     try {
                                         val shell = Shell.getShell()
                                         if (!shell.isRoot) {
-                                            lastLaunchFailureMillis = System.currentTimeMillis()
+                                            onLaunchFailure("the shell is not root")
                                             continuation.resumeWithException(
                                                 RemoteFileSystemException("Root access denied by superuser manager")
                                             )
@@ -181,12 +200,12 @@ object LibSuFileServiceLauncher {
                                             continuation.resume(Unit)
                                         }
                                     } catch (e: NoShellException) {
-                                        lastLaunchFailureMillis = System.currentTimeMillis()
+                                        onLaunchFailure("no shell: ${e.message}")
                                         continuation.resumeWithException(
                                             RemoteFileSystemException(e)
                                         )
                                     } catch (t: Throwable) {
-                                        lastLaunchFailureMillis = System.currentTimeMillis()
+                                        onLaunchFailure("no shell: $t")
                                         continuation.resumeWithException(
                                             RemoteFileSystemException(t)
                                         )
@@ -208,7 +227,7 @@ object LibSuFileServiceLauncher {
 
                                     override fun onServiceDisconnected(name: ComponentName) {
                                         if (continuation.isActive) {
-                                            lastLaunchFailureMillis = System.currentTimeMillis()
+                                            onLaunchFailure("disconnected")
                                             continuation.resumeWithException(
                                                 RemoteFileSystemException(
                                                     "libsu service disconnected"
@@ -219,7 +238,7 @@ object LibSuFileServiceLauncher {
 
                                     override fun onBindingDied(name: ComponentName) {
                                         if (continuation.isActive) {
-                                            lastLaunchFailureMillis = System.currentTimeMillis()
+                                            onLaunchFailure("binding died")
                                             continuation.resumeWithException(
                                                 RemoteFileSystemException("libsu binding died")
                                             )
@@ -228,7 +247,7 @@ object LibSuFileServiceLauncher {
 
                                     override fun onNullBinding(name: ComponentName) {
                                         if (continuation.isActive) {
-                                            lastLaunchFailureMillis = System.currentTimeMillis()
+                                            onLaunchFailure("null binding")
                                             continuation.resumeWithException(
                                                 RemoteFileSystemException("libsu binding is null")
                                             )
@@ -246,12 +265,14 @@ object LibSuFileServiceLauncher {
                             }
                         }
                     } catch (e: TimeoutCancellationException) {
-                        lastLaunchFailureMillis = System.currentTimeMillis()
+                        onLaunchFailure("the service did not start in time")
                         throw RemoteFileSystemException(e)
                     }
                 }
             } catch (e: InterruptedException) {
-                lastLaunchFailureMillis = System.currentTimeMillis()
+                // The list was loaded again meanwhile, as when the app opens in a root folder: not a
+                // failure of root. Counted as one, the new load showed the folder as empty.
+                Thread.currentThread().interrupt()
                 throw RemoteFileSystemException(e)
             }
         }

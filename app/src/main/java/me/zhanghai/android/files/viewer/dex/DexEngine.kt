@@ -25,23 +25,27 @@ import com.android.tools.smali.smali.SmaliOptions
 import com.android.tools.smali.baksmali.formatter.BaksmaliWriter
 import java8.nio.file.Path
 import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.common.newOutputStream
 import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.linux.isReplaceable
+import me.zhanghai.android.files.provider.linux.replaceWithPrivileges
+import me.zhanghai.android.files.provider.linux.toReadableFile
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.StringWriter
 
 object DexEngine {
 
     val defaultOpcodes: Opcodes by lazy { me.zhanghai.android.files.filelist.ApktoolEngine.getSafeOpcodes() }
 
-    fun prepareLocalDexFile(context: Context, path: Path): File {
-        if (path.isLinuxPath) {
-            val file = path.toFile()
-            if (file.exists() && file.canRead()) {
-                return file
-            }
-        }
+    /**
+     * The DEX itself, or a copy of it when the app cannot read it, or cannot change it and it is
+     * opened [forEditing]: then [writeBack] has to take the changes to [path].
+     */
+    fun prepareLocalDexFile(context: Context, path: Path, forEditing: Boolean = false): File {
+        path.toReadableFile()?.let { if (!forEditing || it.isReplaceable()) return it }
 
         val cacheDir = File(context.cacheDir, "dex_cache").apply { mkdirs() }
         try {
@@ -61,6 +65,20 @@ object DexEngine {
             }
         }
         return localFile
+    }
+
+    /** Whether [file] is a copy of [original], which does not change with it. */
+    fun isCopyOf(original: Path, file: File): Boolean =
+        !original.isLinuxPath || original.toFile().absoluteFile != file.absoluteFile
+
+    /** Takes the changes of [copy] to [original], which is not in an archive. */
+    @Throws(IOException::class)
+    fun writeBack(copy: File, original: Path) {
+        if (original.isLinuxPath) {
+            replaceWithPrivileges(copy, original)
+        } else {
+            copy.inputStream().use { input -> original.newOutputStream().use { input.copyTo(it) } }
+        }
     }
 
     private val CLASSES_DEX_REGEX = Regex("""^classes(\d+)\.dex$""", RegexOption.IGNORE_CASE)
